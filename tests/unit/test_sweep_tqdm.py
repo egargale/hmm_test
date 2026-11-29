@@ -6,9 +6,8 @@ and nested structure (outer=position 0, inner=position 1).
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
-import pytest
 
 
 def _dummy_summary(ticker, label=""):

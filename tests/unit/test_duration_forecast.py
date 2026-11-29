@@ -360,7 +360,7 @@ class TestBuildSpellCovariates:
 
         # Spell 0: regime=0, bars [100, 110], duration=2, event=True
         assert covs.iloc[0]["duration"] == 2
-        assert covs.iloc[0]["event"] == True
+        assert covs.iloc[0]["event"]
         assert covs.iloc[0]["regime_idx"] == 0
         # realized_vol = std(log(110/100)) = 0 (only one log-return)
         assert abs(covs.iloc[0]["realized_vol"] - 0.0) < 1e-10
@@ -369,13 +369,13 @@ class TestBuildSpellCovariates:
 
         # Spell 1: regime=1, bars [105, 115, 120], duration=3, event=True
         assert covs.iloc[1]["duration"] == 3
-        assert covs.iloc[1]["event"] == True
+        assert covs.iloc[1]["event"]
         # spell_return = log(120/105)
         assert abs(covs.iloc[1]["spell_return"] - np.log(120.0 / 105.0)) < 1e-6
 
         # Spell 2: regime=0, bars [108], duration=1, event=False (censored)
         assert covs.iloc[2]["duration"] == 1
-        assert covs.iloc[2]["event"] == False
+        assert not covs.iloc[2]["event"]
         assert covs.iloc[2]["realized_vol"] == 0.0  # single bar → 0
         assert covs.iloc[2]["spell_return"] == 0.0  # single bar → 0
 

@@ -174,7 +174,9 @@ class TestClassifyPrevMeansRemap:
         model.transmat_ = np.full((3, 3), 1.0 / 3)
         model.startprob_ = np.array([1.0, 0.0, 0.0])
 
-        # Data near zero → model should predict state 1 (mean=0)
+        # startprob_ is [1, 0, 0], so the single bar can only decode to
+        # state 0 no matter how the emission scores (log 0 = -inf for
+        # states 1 and 2). X_last is near zero to keep the emission neutral.
         X_last = np.full((1, n_features), 0.01, dtype=np.float64)
 
         result_no_prev = _classify_hmm_slice(
@@ -183,6 +185,9 @@ class TestClassifyPrevMeansRemap:
             n_states=3,
             prev_means=None,
         )
+
+        # Baseline: no prev_means → raw 3-state label map, state 0 → regime 0.
+        assert result_no_prev.regime == 0
 
         # With 2-state prev: prev state 0 → −100, state 1 → 100
         prev_means = np.array([[-100.0] * n_features, [100.0] * n_features])

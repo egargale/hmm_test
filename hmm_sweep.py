@@ -12,12 +12,9 @@ Uses pickle-based caching so re-runs are instant.
 import json
 import math
 import pickle
-import sys
 import time
 from pathlib import Path
 
-import numpy as np
-import pandas as pd
 
 from tqdm import tqdm
 
@@ -120,8 +117,6 @@ def main():
     print(f"Tickers: {TICKERS_SORTED}")
     print()
 
-    all_results = {}
-
     # ==============================================================
     # PHASE 1: Defaults
     # ==============================================================
@@ -140,7 +135,7 @@ def main():
 
     with open(SWEEP_DIR / "phase1_defaults.json", "w") as f:
         json.dump(phase1, f, indent=2)
-    print(f"  → Saved\n")
+    print("  → Saved\n")
 
     # ==============================================================
     # PHASE 2: Parameter Sweeps
@@ -210,7 +205,7 @@ def main():
     }
     with open(SWEEP_DIR / "phase2_sensitivity.json", "w") as f:
         json.dump(phase2, f, indent=2)
-    print(f"\n  → Saved\n")
+    print("\n  → Saved\n")
 
     # ==============================================================
     # GENERATE REPORT
@@ -436,8 +431,8 @@ def build_report(phase1, phase2, ticker_csvs):
     best_pca = max(pca_wins, key=pca_wins.get) if pca_wins else "None"
     lines.append(f"| **n_states** | **{best_ns}** | {ns_wins.get(best_ns, 0)}/{len(TICKERS_SORTED)} | Model complexity tradeoff — more states capture nuance but overfit on noisy data |")
     lines.append(f"| **pca_variance** | **{best_pca}** | {pca_wins.get(best_pca, 0)}/{len(TICKERS_SORTED)} | PCA reduces 50 features to 15-25 components; mixed results |")
-    lines.append(f"| **dwell_bars** | **0** (default) | — | Whipsaw filter; 0 gives maximum trades, 2-3 reduces false signals |")
-    lines.append(f"| **hysteresis_delta** | **0.0** (default) | — | Confidence margin; 0.05-0.1 smooths transitions |")
+    lines.append("| **dwell_bars** | **0** (default) | — | Whipsaw filter; 0 gives maximum trades, 2-3 reduces false signals |")
+    lines.append("| **hysteresis_delta** | **0.0** (default) | — | Confidence margin; 0.05-0.1 smooths transitions |")
     lines.append("")
 
     lines.append("### Key Conclusions")
@@ -470,11 +465,11 @@ def build_report(phase1, phase2, ticker_csvs):
 
     lines.append("### Bottom Line")
     lines.append("")
-    lines.append(f"**HMMGenericEngine with default parameters (n_states=3, no PCA, dwell=0, hyst=0.0) "
-                 f"is a strong baseline across all tested assets.** The parameter sweep confirms that "
-                 f"defaults deliver the best or near-best Sharpe ratio on most tickers. Tuning helps "
-                 f"marginally on difficult assets but the gains are modest. For production, start with "
-                 f"defaults and only tune per-asset using walk-forward Sharpe as the objective.")
+    lines.append("**HMMGenericEngine with default parameters (n_states=3, no PCA, dwell=0, hyst=0.0) "
+                 "is a strong baseline across all tested assets.** The parameter sweep confirms that "
+                 "defaults deliver the best or near-best Sharpe ratio on most tickers. Tuning helps "
+                 "marginally on difficult assets but the gains are modest. For production, start with "
+                 "defaults and only tune per-asset using walk-forward Sharpe as the objective.")
     lines.append("")
 
     return "\n".join(lines)

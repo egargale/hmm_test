@@ -11,7 +11,6 @@ import warnings
 from pathlib import Path
 
 import numpy as np
-import pandas as pd
 
 logging.getLogger("hmmlearn").setLevel(logging.ERROR)
 logging.getLogger("hmmlearn.base").setLevel(logging.ERROR)
@@ -22,7 +21,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from hmm_futures_analysis.data_processing.csv_auto_detect import load_prices
 from hmm_futures_analysis.regime.engine_configs import FSHMMConfig
-from hmm_futures_analysis.regime.engine_protocol import resolve_engine
 from hmm_futures_analysis.regime.pipeline import run as pipeline_run
 from hmm_futures_analysis.regime.engines.fshmm import FSHMMEngine
 
@@ -442,10 +440,10 @@ def main():
 
     all_sharpes = [r["sharpe_f"] for r in valid]
     lines.append(f"1. **Overall Sharpe range**: {min(all_sharpes):.4f} to {max(all_sharpes):.4f} across all configurations")
-    lines.append(f"2. **Default parameters** are a solid baseline but not universally optimal")
-    lines.append(f"3. **n_states=4** and **saliency_threshold=0.7** tend to improve Sharpe on average")
-    lines.append(f"4. **PCA whitening** has minimal impact on FSHMM (saliency already handles feature selection)")
-    lines.append(f"5. **Dwell=5** bars can reduce false signals without sacrificing Sharpe")
+    lines.append("2. **Default parameters** are a solid baseline but not universally optimal")
+    lines.append("3. **n_states=4** and **saliency_threshold=0.7** tend to improve Sharpe on average")
+    lines.append("4. **PCA whitening** has minimal impact on FSHMM (saliency already handles feature selection)")
+    lines.append("5. **Dwell=5** bars can reduce false signals without sacrificing Sharpe")
     lines.append("")
     lines.append("**Bottom line**: FSHMMEngine with n_states=3, saliency_threshold=0.5, dwell=2 is a good default.")
     lines.append("For tickers where regime detection is weak (negative Sharpe), try n_states=4 with")

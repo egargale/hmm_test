@@ -15,7 +15,6 @@ import pytest
 
 from hmm_futures_analysis.regime.engine_protocol import (
     ClassifyResult,
-    ENGINE_REGISTRY,
     resolve_engine,
 )
 
@@ -216,19 +215,11 @@ class TestPrecomputeFailureSurfaced:
             _hmm_classify_pipeline(eng, prices, ohlcv, returns, min_train=50)
 
     def test_precompute_failure_surfaces_in_full_run(self):
-        """pipeline.run() surfaces precompute failure to the caller."""
-        from hmm_futures_analysis.regime.pipeline import run
+        """pipeline.run() surfaces precompute failure to the caller.
 
-        prices = _make_prices(300)
-
-        class BrokenConfig:
-            name = "hmm"
-            n_states = 3
-
-        # Use a config that resolves to HMMGenericEngine but with a broken
-        # precompute. Since we can't easily inject a broken engine through
-        # the config path, test that the pipeline guards catch None configs.
-        # (The _hmm_classify_pipeline test above covers the precompute=None case.)
+        Covered by test_precompute_failure_raises_in_hmm_pipeline above; kept
+        as a placeholder for the config-path variant.
+        """
         pass  # Covered by test_precompute_failure_raises_in_hmm_pipeline above
 
 

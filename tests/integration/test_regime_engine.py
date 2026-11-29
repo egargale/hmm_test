@@ -363,7 +363,6 @@ class TestWalkForwardWithProtocol:
         return pd.Series(close, index=dates, name="close")
 
     def test_walk_forward_with_mock_engine(self, prices):
-        from hmm_futures_analysis.regime.engine_protocol import ClassifyResult
         from hmm_futures_analysis.regime.walk_forward import walk_forward_backtest
 
         # ADR-0017: walk_forward_backtest takes pre-computed regimes, not engine.
@@ -382,14 +381,14 @@ class TestWalkForwardWithProtocol:
 
         # ADR-0017: engine param removed. Missing regimes raises TypeError.
         with pytest.raises(TypeError):
-            walk_forward_backtest(prices)  # noqa: missing required regimes
+            walk_forward_backtest(prices)  # missing required regimes
 
     def test_walk_forward_regimes_required(self, prices):
         """regimes is a required kwarg (ADR-0017)."""
         from hmm_futures_analysis.regime.walk_forward import walk_forward_backtest
 
         with pytest.raises(TypeError):
-            walk_forward_backtest(prices, min_train=50)  # noqa: missing regimes
+            walk_forward_backtest(prices, min_train=50)  # missing required regimes
 
     def test_walk_forward_threshold_engine_works(self, prices):
         """ThresholdEngine.run_classify() → regimes → walk_forward_backtest."""

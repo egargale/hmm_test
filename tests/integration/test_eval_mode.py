@@ -10,10 +10,8 @@ from pathlib import Path
 import pytest
 
 from hmm_futures_analysis.eval import (
-    ALL_ENGINES,
     format_table,
     run_eval_csv,
-    _extract_summary,
 )
 
 FIXTURE_DIR = Path(__file__).resolve().parent.parent.parent / "test_data" / "eval-results"

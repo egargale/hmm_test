@@ -163,7 +163,8 @@ for csv_file in csv_files:
     best_pf = best_by("profit_factor")
     lowest_dd = min(tk_results, key=lambda r: r.get("max_drawdown") if r.get("max_drawdown") is not None else 999)
 
-    fmt = lambda v: f"{v:.4f}" if v is not None else "N/A"
+    def fmt(v):
+        return f"{v:.4f}" if v is not None else "N/A"
 
     print(f"  {'Metric':<16s} {'Default':>10s} {'Def+hyst0':>10s} {'Best Shar':>10s} {'Best Ret':>10s}", flush=True)
     print(f"  {'-'*56}", flush=True)

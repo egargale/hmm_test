@@ -49,5 +49,17 @@ addopts = ["-ra", "--strict-markers", "-m", "not slow"]
 target-version = "py39"
 line-length = 88
 
+[tool.ruff.lint]
+# Pin the rule set explicitly. Newer ruff releases add rules to the default
+# set, which made `uvx ruff` (0.17.x) report ~120 findings that the version
+# in uv.lock (0.14.x) does not. Naming the rules keeps lint stable across
+# upgrades; add to this list deliberately rather than inheriting new defaults.
+select = ["E4", "E7", "E9", "F"]
+
+[tool.ruff.lint.per-file-ignores]
+# Standalone analysis scripts prepend the repo root to sys.path before
+# importing the package, so their imports legitimately cannot come first.
+"scripts/*.py" = ["E402"]
+
 [dependency-groups]
 dev = ["pytest>=8.4.2", "ruff"]

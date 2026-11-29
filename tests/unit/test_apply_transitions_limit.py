@@ -6,6 +6,8 @@ import sys
 
 import pytest
 
+from hmm_futures_analysis.presenter import limit_transitions as _apply_transitions_limit
+
 
 def _make_transitions(n):
     """Create N fake transition dicts (chronological order, oldest first)."""
@@ -18,9 +20,6 @@ def _make_transitions(n):
         }
         for i in range(n)
     ]
-
-
-from hmm_futures_analysis.presenter import limit_transitions as _apply_transitions_limit
 
 
 class TestApplyTransitionsLimitPassthrough:

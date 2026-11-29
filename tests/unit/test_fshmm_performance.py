@@ -12,7 +12,6 @@ import time
 
 import numpy as np
 import pandas as pd
-import pytest
 
 from hmm_futures_analysis.regime.engines.fshmm import FSHMMEngine
 

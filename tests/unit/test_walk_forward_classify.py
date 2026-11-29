@@ -2,14 +2,10 @@
 
 import numpy as np
 import pandas as pd
-import pytest
 
 from hmm_futures_analysis.regime.engines._hmm_pipeline import _walk_forward_classify
 
-import numpy as np
-import pandas as pd
 
-from hmm_futures_analysis.regime.engines._hmm_pipeline import _walk_forward_classify
 
 
 class _StubEngine:

@@ -6,7 +6,6 @@ consumer-facing verdict ("bullish", "bearish", "neutral",
 "transition_bull", "transition_bear").
 """
 
-import math
 
 import numpy as np
 import pytest

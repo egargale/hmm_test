@@ -311,7 +311,7 @@ class TestWalkForwardBacktest:
         """Missing required regimes kwarg raises TypeError."""
         prices = load_from_csv(btc_csv)
         with pytest.raises(TypeError):
-            walk_forward_backtest(prices)  # noqa: missing regimes
+            walk_forward_backtest(prices)  # missing required regimes
 
     def test_insufficient_data_returns_nan(self, btc_csv):
         """Too few bars returns NaN-filled result."""

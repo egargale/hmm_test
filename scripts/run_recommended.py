@@ -12,7 +12,6 @@ from __future__ import annotations
 import json
 import sys
 import time
-from dataclasses import replace
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -45,7 +44,7 @@ csv_files = sorted(CSV_DIR.glob("*.csv"))
 tickers = [f.stem for f in csv_files]
 total_runs = len(CONFIGS) * len(csv_files)
 
-print(f"Recommended config: n_states=3, pca_variance=0.95, dwell=0, hyst=0.0", file=sys.stderr)
+print("Recommended config: n_states=3, pca_variance=0.95, dwell=0, hyst=0.0", file=sys.stderr)
 print(f"Tickers ({len(tickers)}): {', '.join(tickers)}", file=sys.stderr)
 print(f"Configs ({len(CONFIGS)}): {', '.join(CONFIGS.keys())}", file=sys.stderr)
 print(f"Total runs: {total_runs}", file=sys.stderr)
@@ -123,11 +122,11 @@ with open(OUT_DIR / "phase3_recommended.json", "w") as f:
 
 # ── Pretty table ──
 print(f"\n{'='*80}", file=sys.stderr)
-print(f"RESULTS TABLE", file=sys.stderr)
+print("RESULTS TABLE", file=sys.stderr)
 print(f"{'='*80}", file=sys.stderr)
 
 headers = ["Ticker", "Config", "Sharpe", "Return", "Trades", "WinRate", "MaxDD", "Regime"]
-print(f"\n  {' | '.join(h):30s}" % tuple(headers), file=sys.stderr)
+print(f"\n  {' | '.join(headers)}", file=sys.stderr)
 print(f"  {'-'.join('-'*len(h) for h in headers)}", file=sys.stderr)
 
 for csv_file in csv_files:
@@ -147,7 +146,7 @@ for csv_file in csv_files:
 
 # ── Summary ──
 print(f"\n{'='*80}", file=sys.stderr)
-print(f"SUMMARY", file=sys.stderr)
+print("SUMMARY", file=sys.stderr)
 print(f"{'='*80}", file=sys.stderr)
 
 ok = [r for r in all_results if r.get("error") is None and r.get("sharpe") is not None]

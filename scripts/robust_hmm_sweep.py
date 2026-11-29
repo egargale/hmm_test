@@ -229,7 +229,7 @@ for csv_file in csv_files:
             key = f"n_states={v}" if k == "n_states" else (f"pca={v}" if v is not None else "pca=none")
             param_freq[key] = param_freq.get(key, 0) + 1
 
-print(f"\n  Parameter value frequency in TOP-3 configs per ticker:", flush=True)
+print("\n  Parameter value frequency in TOP-3 configs per ticker:", flush=True)
 for pv, cnt in sorted(param_freq.items(), key=lambda x: -x[1]):
     print(f"    {pv:<20s}  {cnt:2d} / {(len(csv_files)*3)}", flush=True)
 
@@ -295,4 +295,4 @@ with open(OUT_DIR / "robust_hmm_analysis.json", "w") as f:
         "improved": improved, "worsened": worsened, "neutral": neutral,
         "total_tickers": nt,
     }, f, indent=2, allow_nan=False)
-print(f"\nDone.", flush=True)
+print("\nDone.", flush=True)

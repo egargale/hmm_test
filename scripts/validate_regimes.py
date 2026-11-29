@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
 """Validate regime detection across all engines × CSV files.
 Runs engines one at a time, saves results to JSON."""
-import sys, os, json, time, warnings, traceback
+import sys
+import os
+import json
+import time
+import warnings
+import traceback
 import numpy as np
-import pandas as pd
 
 warnings.filterwarnings("ignore")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

@@ -60,7 +60,7 @@ class TestWalkForwardRejectsMissingRegimes:
     def test_missing_regimes_raises_type_error(self):
         prices = _make_prices()
         with pytest.raises(TypeError):
-            walk_forward_backtest(prices, min_train=50)  # noqa: missing regimes
+            walk_forward_backtest(prices, min_train=50)  # missing required regimes
 
     def test_engine_kwarg_raises_type_error(self):
         prices = _make_prices()

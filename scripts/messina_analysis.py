@@ -123,7 +123,7 @@ for tkr in tickers:
 
 # ── Cross-ticker parameter effectiveness ──
 print(f"\n{'='*80}")
-print(f"CROSS-TICKER PARAMETER EFFECTIVENESS")
+print("CROSS-TICKER PARAMETER EFFECTIVENESS")
 print(f"{'='*80}")
 
 # Count how many times each config variant was a "winner" (top-2 by sharpe or return)
@@ -151,10 +151,10 @@ for cat, configs in param_categories.items():
 
 # ── Final judgment ──
 print(f"\n{'='*80}")
-print(f"FINAL JUDGMENT")
+print("FINAL JUDGMENT")
 print(f"{'='*80}")
 
-print(f"""
+print("""
 KEY FINDINGS:
 ─────────────
 

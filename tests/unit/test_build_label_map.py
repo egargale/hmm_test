@@ -5,7 +5,6 @@ _classify_hmm_slice and _remap_to_prev_states.
 """
 
 import numpy as np
-import pytest
 
 from hmm_futures_analysis.regime.engines._state_mapping import build_label_map
 

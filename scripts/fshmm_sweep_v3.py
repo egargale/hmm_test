@@ -10,8 +10,6 @@ import time
 import warnings
 from pathlib import Path
 
-import numpy as np
-import pandas as pd
 
 # Kill hmmlearn noise at the source
 logging.getLogger("hmmlearn").setLevel(logging.ERROR)
@@ -134,7 +132,7 @@ def already_done(ticker, n_states, pca, saliency, dwell, hyst):
 
 
 def sweep():
-    print(f"FSHMMEngine Sweep v3 — all logging suppressed", file=sys.stderr)
+    print("FSHMMEngine Sweep v3 — all logging suppressed", file=sys.stderr)
     print(f"Tickers: {TICKERS}", file=sys.stderr)
     print(f"Output: {RESULTS_CSV}", file=sys.stderr)
     sys.stderr.flush()

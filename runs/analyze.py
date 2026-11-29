@@ -14,9 +14,7 @@ from __future__ import annotations
 
 import json
 import math
-import os
-import statistics
-from collections import Counter, defaultdict
+from collections import Counter
 from pathlib import Path
 
 import numpy as np
@@ -244,7 +242,7 @@ def main() -> None:
             f"  {t:<6} {b['sharpe']:>10.3f} {b['total_return']:>8.2%} {b['max_drawdown']:>10.2%}"
         )
 
-    print(f"\n  Per-engine skill (Sharpe - median B&H for that ticker):")
+    print("\n  Per-engine skill (Sharpe - median B&H for that ticker):")
     for e in ENGINES:
         sharpes = []
         deltas = []
@@ -259,7 +257,7 @@ def main() -> None:
         )
 
     # Detailed table
-    print(f"\n  Full per-ticker/per-engine Sharpe grid:")
+    print("\n  Full per-ticker/per-engine Sharpe grid:")
     print("                " + " ".join(f"{t:>8}" for t in TICKERS) + "   median")
     for e in ENGINES:
         row = []
@@ -272,7 +270,7 @@ def main() -> None:
             vals.append(sh)
         print(f"  {e:<14}" + " ".join(row) + f"   {np.median(vals):>6.3f}")
 
-    print(f"\n  Buy-and-hold row (for reference):")
+    print("\n  Buy-and-hold row (for reference):")
     row = []
     vals = []
     for t in TICKERS:
@@ -281,7 +279,7 @@ def main() -> None:
     print(f"  {'B&H':<14}" + " ".join(row) + f"   {np.median(vals):>6.3f}")
 
     # Win-rate grid
-    print(f"\n  Win-rate grid (per engine / ticker):")
+    print("\n  Win-rate grid (per engine / ticker):")
     print("                " + " ".join(f"{t:>8}" for t in TICKERS) + "   median")
     for e in ENGINES:
         row = []
@@ -295,7 +293,7 @@ def main() -> None:
         print(f"  {e:<14}" + " ".join(row) + f"   {np.median(vals):>6.2%}")
 
     # Max drawdown grid
-    print(f"\n  Max-drawdown grid (per engine / ticker; negative):")
+    print("\n  Max-drawdown grid (per engine / ticker; negative):")
     print("                " + " ".join(f"{t:>8}" for t in TICKERS) + "   median")
     for e in ENGINES:
         row = []
@@ -309,7 +307,7 @@ def main() -> None:
         print(f"  {e:<14}" + " ".join(row) + f"   {np.median(vals):>6.2%}")
 
     # n_trades grid
-    print(f"\n  Number-of-trades grid (per engine / ticker):")
+    print("\n  Number-of-trades grid (per engine / ticker):")
     print("                " + " ".join(f"{t:>8}" for t in TICKERS) + "   total")
     for e in ENGINES:
         row = []
@@ -322,7 +320,7 @@ def main() -> None:
         print(f"  {e:<14}" + " ".join(row) + f"   {total:>6d}")
 
     # Profit factor grid
-    print(f"\n  Profit factor grid (per engine / ticker; >1 = profitable):")
+    print("\n  Profit factor grid (per engine / ticker; >1 = profitable):")
     print("                " + " ".join(f"{t:>8}" for t in TICKERS) + "   median")
     for e in ENGINES:
         row = []

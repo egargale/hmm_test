@@ -9,10 +9,9 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 import pytest
-from unittest.mock import patch, MagicMock
+from unittest.mock import patch
 
 from hmm_futures_analysis.regime.engine_protocol import ClassifyOutput
-from hmm_futures_analysis.regime.engines._hmm_engine import HMMEngineBase
 from hmm_futures_analysis.regime.engines.fshmm import FSHMMEngine
 from hmm_futures_analysis.regime.engines.hmm_generic import HMMGenericEngine
 from hmm_futures_analysis.regime.engines.hmm_messina import HMMMMessinaEngine

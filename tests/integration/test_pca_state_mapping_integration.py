@@ -7,7 +7,6 @@ component most correlated with returns (log_ret), not blindly by column 0.
 from __future__ import annotations
 
 import numpy as np
-import pytest
 from hmmlearn import hmm
 from sklearn.decomposition import PCA
 
@@ -34,7 +33,7 @@ class TestPCAReturnComponent:
         X = np.column_stack([returns, volatility, noise])
 
         pca = PCA(n_components=0.95)
-        X_pca = pca.fit_transform(X)
+        pca.fit_transform(X)
 
         # PC with highest abs loading on feature 0 (returns)
         return_component = int(np.argmax(np.abs(pca.components_[:, 0])))
