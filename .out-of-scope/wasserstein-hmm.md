@@ -26,3 +26,31 @@ Additionally:
 ## Decision record
 
 Closed 2026-05-29 after critical complexity review of issues #20–#28. Full analysis posted on #20.
+
+## Empirical follow-up (2026-11-29)
+
+Two checks were run before finally discarding the branch that implemented this
+engine (`egargale/prd-new-hmm-engines-wasserstein-robust-hmm`).
+
+**1. The W₂ identity holds exactly.** With `covariance_type="diag"`, W₂² equals
+the squared Euclidean distance between `[μ; σ]` vectors. Verified numerically
+over 1000 random pairs of 2–50 dimensional Gaussians: maximum relative
+difference **0**.
+
+**2. Adding σ to state matching changes essentially nothing.** A σ-augmented
+greedy assignment (the same algorithm `_match_states()` uses, on `[μ; σ]`
+instead of `[μ]`) was compared against the current means-only matching across
+walk-forward refits on five instruments — SPY, BTC, NVDA, KO, XLE, 113 refit
+comparisons total:
+
+```
+identical assignments: 112 / 113   (99.1%)
+```
+
+The single divergence was one BTC refit. The Wasserstein engine would therefore
+have added ~510 lines (223 engine + 84 shared utilities + 203 tests) and a whole
+new engine surface for an assignment that differs from existing behaviour about
+1% of the time.
+
+**Conclusion:** the decision stands. If σ ever proves useful, extend
+`_match_states()` to accept standard deviations — do not add an engine.

@@ -228,3 +228,41 @@ saliency model). The EM algorithm alternates between:
   logic from `_hmm_shared.py` for walk-forward label consistency. The saliency
   parameters do not affect state matching — it operates solely on the HMM means
   as in the standard engines.
+
+## Postscript
+
+### 2026-11-29 — the transition M-step ignored state occupancy
+
+The EM computed the transition M-step as
+
+```
+xi_all[t, i, j] ∝ gamma[t, i] · p(x_{t+1} | j) · A[i, j]
+```
+
+normalised over `j`. The same `gamma[t, i]` appears in the numerator and in the
+normalising denominator, so it cancels exactly and `A` came out independent of
+the posterior state occupancy. Verified directly: replacing `gamma` with an
+arbitrary different matrix changed `A` by 1e-16. Transition estimates were
+therefore driven by emissions alone, and the one-off `transmat_prior_strength`
+smoothing applied before EM was doing the real work of keeping `A` sane.
+
+The M-step now uses the exact Baum-Welch form
+
+```
+xi_t(i, j) ∝ alpha_t(i) · A[i, j] · p(x_{t+1} | j) · beta_{t+1}(j)
+```
+
+Impact measured on SPY/BTC/NVDA/KO/XLE walk-forwards: walk-forward Sharpe
+unchanged on four of five instruments (SPY −0.9132 → −0.9132), BTC moved
+0.407 → 0.430; `diag(A)` shifts by ≲0.001. This is a correctness fix, not a
+performance improvement.
+
+### 2026-11-29 — the saliency axis under PCA
+
+The "PCA stacking" note above was accurate but was not what the code did:
+`classify()` zipped `rho` — one weight per *principal component* — against the
+original feature names, so `engine_info.selected_features` reported features
+that had never been scored (13 component weights labelled with the first 13
+feature names). The engine now returns `selected_features = None` when PCA ran,
+and exposes `selected_components` (e.g. `["pc0", "pc1"]`) together with
+`engine_info.saliency_axis` (`"features"` or `"principal_components"`).
