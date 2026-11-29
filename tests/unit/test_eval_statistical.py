@@ -308,6 +308,53 @@ class TestRunEvalStatistical:
         assert kwargs["no_cache"] is False
 
 
+class TestEdgeCaseGuards:
+    """Short or flat price data must not crash the panel (audit finding 6)."""
+
+    def test_flat_window_sharpe_zero(self):
+        """Zero-variance window → Sharpe 0.0, not NaN (JSON-safe)."""
+        stats = buy_and_hold_stats(np.full(10, 100.0), min_train=2)
+        assert stats["sharpe"] == 0.0
+
+    def test_short_window_delta_none(self):
+        """Too-short B&H window → bnh_delta None instead of raising."""
+        prices = pd.Series(
+            np.linspace(100.0, 101.0, 5),
+            index=pd.date_range("2024-01-01", periods=5, freq="B"),
+        )
+        results, _ = _run_with_mocks(
+            {("AAA", "threshold"): "bull"},
+            tickers=("AAA",),
+            engines=("threshold",),
+            prices=prices,
+            min_train=4,
+        )
+        assert results[0]["bnh_delta"] is None
+
+    def test_none_engine_sharpe_delta_none(self):
+        """Engine row with sharpe None (no trades) → bnh_delta None."""
+        prices = pd.Series(
+            TestBuyAndHoldStats.PRICES,
+            index=pd.date_range("2024-01-01", periods=7, freq="B"),
+        )
+        with (
+            patch(
+                "hmm_futures_analysis.eval.load_prices",
+                return_value=(prices, None, "fixture"),
+            ),
+            patch(
+                "hmm_futures_analysis.eval.pipeline_run",
+                side_effect=lambda **kw: _fake_result(
+                    kw["source"], "threshold", "bull", sharpe=None
+                ),
+            ),
+            _quiet_tqdm(),
+        ):
+            results = run_eval_statistical(("AAA",), ("threshold",), min_train=2)
+        assert results[0]["sharpe"] is None
+        assert results[0]["bnh_delta"] is None
+
+
 def _extract_summary_keys():
     return [
         "ticker",

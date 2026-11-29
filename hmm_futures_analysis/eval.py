@@ -214,8 +214,12 @@ def buy_and_hold_stats(
             f"min_train={min_train}, got {px.size}"
         )
     rets = np.diff(px) / px[:-1]
+    # Flat window → undefined Sharpe; report 0.0 (same convention as
+    # calculate_sharpe_ratio) so downstream JSON stays finite.
+    std = float(np.std(rets, ddof=1)) if rets.size > 1 else 0.0
+    sharpe = float(np.mean(rets) / std * np.sqrt(252)) if std > 0 else 0.0
     return {
-        "sharpe": float(np.mean(rets) / np.std(rets, ddof=1) * np.sqrt(252)),
+        "sharpe": sharpe,
         "total_return": float(px[-1] / px[0] - 1),
         "max_drawdown": float(np.min(px / np.maximum.accumulate(px) - 1)),
     }
@@ -257,6 +261,8 @@ def run_eval_statistical(
       when undefined (fewer than two engines, or chance agreement 1).
     - ``bnh_delta`` — engine walk-forward Sharpe minus the buy-and-hold
       Sharpe on the engine window ``prices[min_train:]`` (ADR-0027).
+      ``None`` when either Sharpe is undefined (window too short, or the
+      engine produced no trades).
 
     ``pipeline_run`` is invoked with the CLI single-run filter defaults
     (``dwell_bars="auto"``, ``hysteresis_delta="auto"``) so the row values,
@@ -279,7 +285,12 @@ def run_eval_statistical(
                 refresh=refresh,
                 no_cache=no_cache,
             )
-        bh = buy_and_hold_stats(prices.to_numpy(), min_train=min_train)
+        try:
+            bh_sharpe: float | None = buy_and_hold_stats(
+                prices.to_numpy(), min_train=min_train
+            )["sharpe"]
+        except ValueError:
+            bh_sharpe = None  # window too short — delta stays None
 
         for engine_name in tqdm(engines, desc=f"  {ticker}", position=1, leave=False):
             config = _make_config(engine_name)
@@ -295,7 +306,11 @@ def run_eval_statistical(
             )
             elapsed = time.monotonic() - t0
             row = _extract_summary(output, elapsed)
-            row["bnh_delta"] = row["sharpe"] - bh["sharpe"]
+            row["bnh_delta"] = (
+                row["sharpe"] - bh_sharpe
+                if bh_sharpe is not None and row["sharpe"] is not None
+                else None
+            )
             results.append(row)
 
     # Panel-wide Fleiss' kappa over the engine votes (undefined -> None).
