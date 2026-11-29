@@ -73,124 +73,61 @@ def add_features(
     logger.info(f"Using min_periods={min_periods}")
 
     # Calculate features
-    features_added = []
-
     # 1. Basic returns
     df = _add_basic_returns(df, min_periods)
-    features_added.extend(["log_ret", "simple_ret"])
 
     # 2. Moving averages
     df = _add_moving_averages(
         df, indicator_config.get("moving_averages", {}), min_periods
     )
-    features_added.extend([col for col in df.columns if "ma_" in col or "ema_" in col])
 
     # 3. Volatility indicators
     df = _add_volatility_indicators(
         df, indicator_config.get("volatility", {}), min_periods
     )
-    features_added.extend(
-        [col for col in df.columns if "atr" in col or "volatility" in col]
-    )
 
     # 4. Momentum indicators
     df = _add_momentum_indicators(df, indicator_config.get("momentum", {}), min_periods)
-    features_added.extend(
-        [
-            col
-            for col in df.columns
-            if any(x in col for x in ["rsi", "roc", "macd", "stoch"])
-        ]
-    )
 
     # 5. Volume indicators
     df = _add_volume_indicators(df, indicator_config.get("volume", {}), min_periods)
-    features_added.extend(
-        [col for col in df.columns if any(x in col for x in ["volume_", "obv", "vwap"])]
-    )
 
     # 6. Trend indicators
     df = _add_trend_indicators(df, indicator_config.get("trend", {}), min_periods)
-    features_added.extend(
-        [col for col in df.columns if any(x in col for x in ["adx", "cci", "dpo"])]
-    )
 
     # 7. Price patterns
     df = _add_price_patterns(df, indicator_config.get("patterns", {}), min_periods)
-    features_added.extend(
-        [col for col in df.columns if any(x in col for x in ["bb_", "kc_", "dc_"])]
-    )
 
     # 8. Enhanced momentum indicators
     df = _add_enhanced_momentum_indicators(
         df, indicator_config.get("enhanced_momentum", {}), min_periods
     )
-    enhanced_momentum_features = [
-        col
-        for col in df.columns
-        if any(x in col for x in ["williams_r", "cci", "mfi", "mtm", "proc"])
-    ]
-    features_added.extend(enhanced_momentum_features)
 
     # 9. Enhanced volatility indicators
     df = _add_enhanced_volatility_indicators(
         df, indicator_config.get("enhanced_volatility", {}), min_periods
     )
-    enhanced_volatility_features = [
-        col
-        for col in df.columns
-        if any(x in col for x in ["chaikin_vol", "hv_", "keltner_", "donchian_"])
-    ]
-    features_added.extend(enhanced_volatility_features)
 
     # 10. Enhanced trend indicators
     df = _add_enhanced_trend_indicators(
         df, indicator_config.get("enhanced_trend", {}), min_periods
     )
-    enhanced_trend_features = [
-        col
-        for col in df.columns
-        if any(x in col for x in ["tma_", "wma_", "hma_", "aroon_", "di_", "adx_"])
-    ]
-    features_added.extend(enhanced_trend_features)
 
     # 11. Enhanced volume indicators
     df = _add_enhanced_volume_indicators(
         df, indicator_config.get("enhanced_volume", {}), min_periods
     )
-    enhanced_volume_features = [
-        col
-        for col in df.columns
-        if any(x in col for x in ["adl", "vpt", "eom_", "volume_roc_"])
-    ]
-    features_added.extend(enhanced_volume_features)
 
     # 12. Time-based features
     df = _add_time_based_features(df, indicator_config)
-    time_features = [
-        col
-        for col in df.columns
-        if any(
-            x in col for x in ["day_of_", "month", "quarter", "hour", "session", "is_"]
-        )
-    ]
-    features_added.extend(time_features)
 
     # 13. Custom indicators from config
     df = _add_custom_indicators(df, indicator_config.get("custom", {}), min_periods)
-    custom_features = [
-        col
-        for col in df.columns
-        if col not in df.columns[: len(df.columns) - len(features_added)]
-    ]
-    features_added.extend(custom_features)
 
     # Downcast float columns for memory efficiency
     if downcast_floats:
         df = _downcast_float_columns(df)
 
-    # Log feature addition summary
-    logger.info(f"Added {len(features_added)} features: {features_added[:15]}...")
     logger.info(f"Total columns: {len(df.columns)}")
 
     return df

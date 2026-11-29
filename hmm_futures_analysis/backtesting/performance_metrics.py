@@ -85,76 +85,21 @@ def calculate_sharpe_ratio(
 
 def calculate_drawdown_metrics(equity_curve: pd.Series) -> Dict[str, float]:
     """
-    Calculate drawdown metrics.
+    Calculate the maximum peak-to-trough drawdown of an equity curve.
 
     Args:
         equity_curve: Equity curve series
 
     Returns:
-        Dictionary with drawdown metrics
+        Dictionary with the ``max_drawdown`` metric (the only one used
+        by the walk-forward backtest).
     """
     if len(equity_curve) < 2:
-        return {
-            "max_drawdown": 0.0,
-            "max_drawdown_duration": 0,
-            "avg_drawdown": 0.0,
-            "drawdown_recovery_time": 0.0,
-        }
+        return {"max_drawdown": 0.0}
 
-    # Calculate running maximum
     running_max = equity_curve.expanding().max()
-
-    # Calculate drawdown
     drawdown = (equity_curve - running_max) / running_max
+    max_drawdown = float(drawdown.min())
 
-    # Maximum drawdown
-    max_drawdown = drawdown.min()
-
-    # Maximum drawdown duration
-    in_drawdown = drawdown < 0
-    drawdown_duration = pd.Series(0, index=equity_curve.index)
-    current_duration = 0
-
-    for i in range(len(drawdown)):
-        if in_drawdown.iloc[i]:
-            current_duration += 1
-        else:
-            current_duration = 0
-        drawdown_duration.iloc[i] = current_duration
-
-    max_drawdown_duration = drawdown_duration.max()
-
-    # Average drawdown (only for drawdown periods)
-    drawdown_periods = drawdown[in_drawdown]
-    avg_drawdown = drawdown_periods.mean() if len(drawdown_periods) > 0 else 0.0
-
-    # Average recovery time
-    recovery_times = []
-    in_drawdown_period = False
-    drawdown_start = None
-
-    for i in range(1, len(drawdown)):
-        if drawdown.iloc[i - 1] < 0 and drawdown.iloc[i] >= 0:
-            # End of drawdown period
-            if drawdown_start is not None:
-                recovery_time = i - drawdown_start
-                recovery_times.append(recovery_time)
-            in_drawdown_period = False
-        elif drawdown.iloc[i] < 0 and not in_drawdown_period:
-            # Start of drawdown period
-            drawdown_start = i
-            in_drawdown_period = True
-
-    avg_recovery_time = np.mean(recovery_times) if recovery_times else 0.0
-
-    drawdown_metrics = {
-        "max_drawdown": max_drawdown,
-        "max_drawdown_duration": int(max_drawdown_duration),
-        "avg_drawdown": avg_drawdown,
-        "avg_recovery_time": avg_recovery_time,
-    }
-
-    logger.debug(
-        f"Drawdown metrics: max={max_drawdown:.4f}, duration={max_drawdown_duration}"
-    )
-    return drawdown_metrics
+    logger.debug(f"Drawdown metrics: max={max_drawdown:.4f}")
+    return {"max_drawdown": max_drawdown}
