@@ -450,15 +450,15 @@ class TestReverseDegeneration:
 class TestCSVRecoveryIntegration:
     """Verify degenerate recovery on real CSV data.
 
-    All current CSV files trigger the pre-check (full-data 3-state fit
-    is degenerate). This is correct — the pre-check from #91 works.
-    The mid-stream recovery from #98 handles the subtler case where
-    the full-data fit is healthy but walk-forward refits degenerate,
-    which is verified by the unit tests above.
+    The pre-check fits only the initial training window (no lookahead), so
+    on these CSVs the degeneracy is caught by the mid-stream recovery from
+    #98 during the walk-forward loop. When recovery cannot restore a
+    balanced distribution, the residual degeneracy is flagged via
+    ``degenerate_fit`` instead of being hidden.
     """
 
-    def test_hdb_hmm_precheck_recovery(self, hdb_data):
-        """HDB/hmm: degenerate recovery fires (pre-check catches it)."""
+    def test_hdb_hmm_recovery_fires(self, hdb_data):
+        """HDB/hmm: degenerate recovery fires during the walk-forward."""
         prices, ohlcv = hdb_data
         config = HMMGenericConfig(n_states=3)
         result = pipeline_run(
@@ -472,23 +472,13 @@ class TestCSVRecoveryIntegration:
 
         info = result.engine_info
         assert info is not None
-        # Pre-check recovery fires on HDB
-        assert info.get("degenerate_auto_recovered") is True, (
-            "HDB/hmm should trigger pre-check degenerate recovery"
-        )
-        # After recovery, regime distribution should not be degenerate
-        counts = result.regime_counts
-        total = sum(counts.values())
-        for name, count in counts.items():
-            if name == "sideways":
-                continue  # sideways from warmup, not a regime
-            frac = count / total
-            assert frac >= 0.05 or total < 200, (
-                f"{name} has {frac:.1%} of bars after recovery (should be >= 5%)"
-            )
+        assert (
+            info.get("degenerate_auto_recovered")
+            or info.get("walk_forward_degenerate_recovery")
+        ), f"HDB/hmm should trigger degenerate recovery, got: {info}"
 
     def test_hdb_stderr_shows_degenerate_warning(self, hdb_data):
-        """HDB/hmm: stderr contains '[degenerate]' warning."""
+        """HDB/hmm: stderr reports the degeneration handling."""
         prices, ohlcv = hdb_data
         config = HMMGenericConfig(n_states=3)
 
@@ -507,12 +497,13 @@ class TestCSVRecoveryIntegration:
         finally:
             sys.stderr = old_stderr
 
-        assert "[degenerate]" in captured.getvalue(), (
-            "HDB/hmm should produce degenerate warning in stderr"
-        )
+        output = captured.getvalue()
+        assert (
+            "[degenerate]" in output or "mid-stream degeneration detected" in output
+        ), f"HDB/hmm should produce a degenerate warning in stderr, got: {output!r}"
 
-    def test_hdb_no_degenerate_bear_after_recovery(self, hdb_data):
-        """HDB/hmm: after recovery, no regime has < 5% of bars."""
+    def test_hdb_no_hidden_degeneracy_after_recovery(self, hdb_data):
+        """HDB/hmm: after recovery the distribution is healthy or flagged."""
         prices, ohlcv = hdb_data
         config = HMMGenericConfig(n_states=3)
         result = pipeline_run(
@@ -526,11 +517,12 @@ class TestCSVRecoveryIntegration:
 
         counts = result.regime_counts
         total = sum(counts.values())
-        for name, count in counts.items():
-            frac = count / total
-            assert frac >= 0.05, (
-                f"{name} has {frac:.1%} after recovery — should be >= 5%"
-            )
+        healthy = all(count / total >= 0.05 for count in counts.values())
+        # Either recovery produced a balanced distribution, or the residual
+        # degeneracy is honestly flagged for the consumer.
+        assert healthy or result.engine_info.get("degenerate_fit") is True, (
+            f"HDB/hmm distribution is degenerate but unflagged: {counts}"
+        )
 
     def test_spy_hmm_mid_stream_recovery_fires(self, spy_data):
         """SPY/hmm: mid-stream recovery fires (full-data fit healthy,

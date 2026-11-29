@@ -60,7 +60,7 @@ class TestHealthyFitNoDowngrade:
         engine = HMMGenericEngine(n_states=3)
 
         result = _hmm_classify_pipeline(
-            engine, prices, ohlcv, returns, min_train=50, profile=False
+            engine, prices, ohlcv, returns, min_train=252, profile=False
         )
 
         assert isinstance(result, ClassifyOutput)
@@ -110,7 +110,7 @@ class TestDegenerateAutoDowngrade:
             return_value=True,
         ):
             result = _hmm_classify_pipeline(
-                engine, prices, ohlcv, returns, min_train=50, profile=False
+                engine, prices, ohlcv, returns, min_train=252, profile=False
             )
 
         assert result.n_states == 2, (
@@ -142,7 +142,7 @@ class TestAutoRecoveryAuditTrail:
             return_value=True,
         ):
             result = _hmm_classify_pipeline(
-                engine, prices, ohlcv, returns, min_train=50, profile=False
+                engine, prices, ohlcv, returns, min_train=252, profile=False
             )
 
         assert result.engine_info is not None
@@ -164,7 +164,7 @@ class TestAutoRecoveryAuditTrail:
             return_value=True,
         ):
             result = _hmm_classify_pipeline(
-                engine, prices, ohlcv, returns, min_train=50, profile=False
+                engine, prices, ohlcv, returns, min_train=252, profile=False
             )
 
         assert result.engine_info["original_n_states"] == 3
@@ -179,7 +179,7 @@ class TestAutoRecoveryAuditTrail:
         engine = HMMGenericEngine(n_states=3)
 
         result = _hmm_classify_pipeline(
-            engine, prices, ohlcv, returns, min_train=50, profile=False
+            engine, prices, ohlcv, returns, min_train=252, profile=False
         )
 
         # Healthy fit should not trigger auto-recovery
@@ -220,7 +220,7 @@ class TestStderrWarning:
             sys.stderr = captured
             try:
                 _hmm_classify_pipeline(
-                    engine, prices, ohlcv, returns, min_train=50, profile=False
+                    engine, prices, ohlcv, returns, min_train=252, profile=False
                 )
             finally:
                 sys.stderr = old_stderr
@@ -252,7 +252,7 @@ class TestStderrWarning:
                 return_value=False,
             ):
                 _hmm_classify_pipeline(
-                    engine, prices, ohlcv, returns, min_train=50, profile=False
+                    engine, prices, ohlcv, returns, min_train=252, profile=False
                 )
         finally:
             sys.stderr = old_stderr
@@ -286,7 +286,7 @@ class TestNoPrecheckForTwoStates:
             side_effect=AssertionError("_check_degenerate should not be called"),
         ):
             result = _hmm_classify_pipeline(
-                engine, prices, ohlcv, returns, min_train=50, profile=False
+                engine, prices, ohlcv, returns, min_train=252, profile=False
             )
 
         assert result.n_states == 2

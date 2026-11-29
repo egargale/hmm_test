@@ -166,11 +166,24 @@ def _hmm_classify_pipeline(
             f"{type(engine).__name__} failed to precompute features from OHLCV data"
         )
 
+    # Model selection sees only the initial training window — the same slice
+    # the first walk-forward refit gets — so state-count and downgrade
+    # decisions cannot use bars after trading starts (no-lookahead contract,
+    # ADR-0005).
+    train_features = (
+        precomputed.iloc[:min_train].bfill().dropna().to_numpy(dtype=np.float64)
+    )
+
     # 2. Resolve n_states='auto' via BIC
     if isinstance(engine.n_states, str) and engine.n_states == "auto":
+        if len(train_features) < 10:
+            raise ValueError(
+                f"n_states='auto' needs at least 10 training bars before "
+                f"min_train={min_train}, got {len(train_features)}"
+            )
         t_bic = _time.monotonic()
         resolved_n_states = select_n_states(
-            precomputed.dropna().to_numpy(dtype=np.float64),
+            train_features,
             max_states=6,
             profile=_phases if profile else False,
         )
@@ -187,22 +200,24 @@ def _hmm_classify_pipeline(
     # 2b. Degenerate-fit pre-check: auto-downgrade to n_states=2
     original_n_states = resolved_n_states
     degenerate_auto_recovered = False
-    if resolved_n_states >= 3:
-        features_full = precomputed.dropna().to_numpy(dtype=np.float64)
+    if resolved_n_states >= 3 and len(train_features) >= 10:
         try:
             model, center, scale, pca_n, pca_transform = _fit_hmm_on_slice(
-                features_full,
+                train_features,
                 n_states=resolved_n_states,
                 random_state=42,
                 pca_variance=getattr(engine, "pca_variance", None),
             )
-            X_norm = ((features_full - center) / scale).astype(np.float64)
+            X_norm = ((train_features - center) / scale).astype(np.float64)
             if pca_transform is not None:
                 X_norm = pca_transform.transform(X_norm).astype(np.float64)
             precheck_labels = model.predict(X_norm)
             if _check_degenerate(precheck_labels, n_states=resolved_n_states):
                 resolved_n_states = 2
                 degenerate_auto_recovered = True
+                # classify() reads _n_states_resolved; update it so the
+                # downgrade reaches the actual fits, not just the diagnostics.
+                engine._n_states_resolved = resolved_n_states  # type: ignore[attr-defined]
                 print(
                     "  [degenerate] 3-state fit collapsed."
                     " Auto-downgrading to n_states=2.",
@@ -372,6 +387,9 @@ def _walk_forward_classify(
                 if _check_degenerate(cumulative, n_states=n_states_active):
                     mid_stream_degenerate = True
                     n_states_active = 2
+                    # classify() reads _n_states_resolved; update it so the
+                    # downgrade reaches the remaining refits' actual fits.
+                    eng._n_states_resolved = n_states_active  # type: ignore[attr-defined]
                     print(
                         f"[walk-forward] mid-stream degeneration detected"
                         f" at bar {t}. Downgrading remaining refits"

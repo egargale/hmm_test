@@ -674,9 +674,6 @@ class TestPipelineEngineInfo:
             index=dates,
         )
 
-    @pytest.mark.skip(
-        reason="HMM engine fails to converge — runtime bug pending investigation"
-    )
     def test_hmm_engine_info_has_caveat(self, ohlcv_pipeline):
         """HMM engine_info gets caveat from ClassifyOutput.engine_info."""
         prices = ohlcv_pipeline["close"]
@@ -690,9 +687,6 @@ class TestPipelineEngineInfo:
         assert "caveat" in result.engine_info
         assert "HMM states sorted by mean return" in result.engine_info["caveat"]
 
-    @pytest.mark.skip(
-        reason="HMM engine fails to converge — runtime bug pending investigation"
-    )
     def test_robust_hmm_engine_info_has_method(self, ohlcv_pipeline):
         """RobustHMM engine_info gets robust_method from ClassifyOutput.engine_info."""
         prices = ohlcv_pipeline["close"]

@@ -159,7 +159,7 @@ class TestProfileBICSelection:
             source="test",
             engine_config=HMMGenericConfig(n_states="auto"),
             ohlcv=ohlcv,
-            min_train=50,
+            min_train=250,
             profile=True,
         )
 
@@ -181,7 +181,7 @@ class TestProfileBICSelection:
             source="test",
             engine_config=HMMGenericConfig(n_states="auto"),
             ohlcv=ohlcv,
-            min_train=50,
+            min_train=250,
             profile=True,
         )
 

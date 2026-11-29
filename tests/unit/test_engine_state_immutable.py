@@ -86,7 +86,9 @@ def test_n_states_unchanged_after_run_with_auto(engine_class):
     prices, ohlcv, returns = _make_synthetic_data()
     engine = engine_class(n_states="auto", pca_variance=None)
 
-    _ = engine.run_classify(prices, ohlcv, returns, min_train=100)
+    # min_train must exceed the ~200-bar feature warmup so the BIC
+    # training window (precomputed.iloc[:min_train]) has clean rows.
+    _ = engine.run_classify(prices, ohlcv, returns, min_train=250)
 
     assert engine.n_states == "auto", (
         f"{engine_class.__name__}: n_states mutated from 'auto' "

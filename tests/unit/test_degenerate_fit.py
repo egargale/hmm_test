@@ -453,7 +453,10 @@ class TestPipelineIntegration:
         """Acceptance criterion: CRM walk-forward results include ≥ 1 warning.
 
         Uses real CRM.csv evaluation data which is known to produce
-        degenerate fits (bull state < 5% of bars) on hmm engine.
+        degenerate fits (bull state < 5% of bars) on hmm engine.  Since the
+        pre-check now fits only the training window (no lookahead), the
+        degeneracy on CRM surfaces as mid-stream walk-forward recovery
+        rather than the full-data pre-check flag.
         """
         from pathlib import Path
 
@@ -488,7 +491,13 @@ class TestPipelineIntegration:
             profile=False,
         )
 
-        warning_fields = {"degenerate_fit", "low_data_warning", "over_robustness"}
+        warning_fields = {
+            "degenerate_fit",
+            "low_data_warning",
+            "over_robustness",
+            "degenerate_auto_recovered",
+            "walk_forward_degenerate_recovery",
+        }
         present = warning_fields & set(result.engine_info.keys())
         assert len(present) >= 1, (
             f"CRM/hmm should produce ≥ 1 warning field, got: {result.engine_info}"
