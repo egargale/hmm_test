@@ -47,12 +47,22 @@ class FSHMMEngine(HMMEngineBase):
         self.max_iter = max_iter
         self.tol = tol
         self.random_state = random_state
+        self._last_saliency: list[float] | None = None
+        self._last_selected_features: list[str] | None = None
+        self._last_selected_components: list[str] | None = None
 
     def _build_engine_info(self, warmup_bars: int | None = None) -> dict:
         result = super()._build_engine_info(warmup_bars=warmup_bars)
         if hasattr(self, "_last_saliency") and self._last_saliency is not None:
             result["feature_saliency"] = self._last_saliency
             result["selected_features"] = self._last_selected_features
+            # Under PCA, rho indexes principal components rather than input
+            # columns; report the surviving components here instead.
+            if self._last_selected_components is not None:
+                result["selected_components"] = self._last_selected_components
+                result["saliency_axis"] = "principal_components"
+            else:
+                result["saliency_axis"] = "features"
         return result
 
     def classify(
@@ -109,10 +119,24 @@ class FSHMMEngine(HMMEngineBase):
             return_component=return_component,
         )
 
-        # Attach saliency metadata
-        selected_features = [
-            name for name, r in zip(feature_names, rho) if r >= self.saliency_threshold
-        ]
+        # Attach saliency metadata.
+        #
+        # rho has one entry per *column of X_norm*, which under PCA are the
+        # principal components, not the original feature columns. Zipping rho
+        # against feature_names in that case labels component saliencies with
+        # unrelated feature names, so only report names when no PCA ran.
+        if pca_transform_obj is not None:
+            selected_features: list[str] = []
+            self._last_selected_components = [
+                f"pc{i}" for i, r in enumerate(rho) if r >= self.saliency_threshold
+            ] or None
+        else:
+            selected_features = [
+                name
+                for name, r in zip(feature_names, rho)
+                if r >= self.saliency_threshold
+            ]
+            self._last_selected_components = None
 
         result.feature_saliency = rho
         result.selected_features = selected_features or None
@@ -255,13 +279,23 @@ class FSHMMEngine(HMMEngineBase):
             # Update pi analytically from gamma
             pi = gamma[0] / np.sum(gamma[0])
 
-            # Vectorised transition M-step uses updated mu, sigma2
-            log_signal_upd = _log_gaussian_diag(X, mu, sigma2)
-            signal_exp = np.exp(log_signal_upd[1:])
-            xi_all = np.einsum("ti,tj,ij->tij", gamma[:-1], signal_exp, A)
-            xi_all /= np.maximum(xi_all.sum(axis=2, keepdims=True), 1e-300)
-            xi_sum = xi_all.sum(axis=0)
-            A = xi_sum / np.maximum(np.sum(xi_sum, axis=1, keepdims=True), 1e-300)
+            # Transition M-step: exact Baum-Welch xi,
+            #   xi_t(i, j) ∝ alpha_t(i) * A_ij * p(x_{t+1} | j) * beta_{t+1}(j)
+            #
+            # The previous gamma-based form multiplied by p(x_{t+1} | j) and
+            # normalised over j, which cancels the gamma occupancy term in the
+            # row normalisation: A came out independent of the posterior state
+            # occupancy (verified to 1e-16 under an arbitrary gamma), leaving
+            # transition estimates driven by emissions alone.
+            log_xi = (
+                log_alpha[:-1, :, np.newaxis]
+                + log_A[np.newaxis, :, :]
+                + log_signal[1:, np.newaxis, :]
+                + log_beta[1:, np.newaxis, :]
+            )  # (T-1, K, K)
+            log_xi -= _logsumexp_row(log_xi.reshape(-1, K * K)).reshape(-1, 1, 1)
+            xi_sum = np.exp(log_xi).sum(axis=0)
+            A = xi_sum / np.maximum(xi_sum.sum(axis=1, keepdims=True), 1e-300)
             # Ensure valid transition matrix
             A = np.clip(A, 1e-10, None)
             A /= A.sum(axis=1, keepdims=True)
