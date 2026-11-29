@@ -158,7 +158,8 @@ class TestHMMGenericEngine:
         engine = HMMGenericEngine(n_states=2)
         features = engine.precompute(ohlcv_data)
         result = engine.classify(features)
-        assert result.regime in {0, 1}
+        # 2-state fits map onto Bear(0)/Bull(2); Sideways is never assigned
+        assert result.regime in {0, 2}
         assert result.means is not None
         assert result.means.shape[0] == 2
 
@@ -228,7 +229,8 @@ class TestHMMMMessinaEngine:
         engine = HMMMMessinaEngine(n_states=2)
         features = engine.precompute(ohlcv_data)
         result = engine.classify(features)
-        assert result.regime in {0, 1}
+        # 2-state fits map onto Bear(0)/Bull(2); Sideways is never assigned
+        assert result.regime in {0, 2}
         assert result.means is not None
         assert result.means.shape[0] == 2
 
@@ -273,24 +275,21 @@ class TestSelectNStates:
         np.random.seed(42)
         tiny = np.random.randn(15, 2)
 
-        original_fit = __import__(
-            "hmm_futures_analysis.regime.engines._hmm_engine",
-            fromlist=["_fit_hmm_on_slice"],
-        )._fit_hmm_on_slice
+        from hmm_futures_analysis.regime.engines import _hmm_pipeline
+
+        original_fit = _hmm_pipeline._fit_hmm_on_slice
         fit_calls = []
 
-        def tracking_fit(features, n_states=3, random_state=42):
-            fit_calls.append(n_states)
-            return original_fit(features, n_states=n_states, random_state=random_state)
+        def tracking_fit(*args, **kwargs):
+            fit_calls.append(kwargs.get("n_states"))
+            return original_fit(*args, **kwargs)
 
+        # select_n_states calls the _hmm_pipeline module binding, so patch it
+        # there — patching _hmm_engine would not intercept the call.
         with patch(
-            "hmm_futures_analysis.regime.engines._hmm_engine._fit_hmm_on_slice",
+            "hmm_futures_analysis.regime.engines._hmm_pipeline._fit_hmm_on_slice",
             side_effect=tracking_fit,
-        ) as mock_fit:
-            mock_fit.side_effect = lambda *a, **kw: (
-                fit_calls.append(kw.get("n_states", 3)),
-                original_fit(*a, **kw),
-            )[1]
+        ):
             result = select_n_states(tiny, max_states=6)
 
         # Should only try k=2, never k=3,4,5,6
@@ -376,7 +375,7 @@ class TestWalkForwardWithProtocol:
         result = walk_forward_backtest(prices, regimes=regimes, min_train=50)
         assert "sharpe" in result
         assert "n_trades" in result
-        assert isinstance(result.n_trades, int)
+        assert isinstance(result["n_trades"], int)
 
     def test_walk_forward_rejects_string_engine(self, prices):
         from hmm_futures_analysis.regime.walk_forward import walk_forward_backtest
@@ -405,7 +404,7 @@ class TestWalkForwardWithProtocol:
             prices, regimes=classify_out.regimes, min_train=50
         )
         assert "sharpe" in result
-        assert isinstance(result.n_trades, int)
+        assert isinstance(result["n_trades"], int)
 
 
 @pytest.mark.slow
@@ -474,7 +473,7 @@ class TestPipelineAutoNStates:
             ohlcv=ohlcv,
         )
         # Should succeed and return a valid result
-        assert "engine_info" in output
+        assert output.engine_info is not None
         n_used = output.engine_info["n_states"]
         assert isinstance(n_used, int)
         assert n_used >= 2
@@ -488,7 +487,7 @@ class TestPipelineAutoNStates:
         prices, ohlcv = prices_and_ohlcv
 
         with patch(
-            "hmm_futures_analysis.regime.pipeline.select_n_states",
+            "hmm_futures_analysis.regime.engines._hmm_pipeline.select_n_states",
             return_value=3,
         ) as mock_bic:
             _ = pipeline_run(
@@ -508,7 +507,7 @@ class TestPipelineAutoNStates:
         prices, ohlcv = prices_and_ohlcv
 
         with patch(
-            "hmm_futures_analysis.regime.pipeline.select_n_states",
+            "hmm_futures_analysis.regime.engines._hmm_pipeline.select_n_states",
             return_value=3,
         ) as mock_bic:
             _ = pipeline_run(

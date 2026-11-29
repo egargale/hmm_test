@@ -31,7 +31,6 @@ class TestEvalCsv:
         assert tickers == {"CRM", "0700_HK"}
         assert all(r["engine"] == "threshold" for r in results)
 
-    @pytest.mark.skip(reason="messina/hmm engines hang — runtime bug pending investigation")
     def test_run_eval_csv_two_engines(self):
         """Two-engine subset produces correct count."""
         results = run_eval_csv(str(FIXTURE_DIR), engines=("threshold", "messina"))
@@ -125,7 +124,6 @@ class TestCliEvalMode:
         assert "ticker" in result.stderr
         assert "CRM" in result.stderr
 
-    @pytest.mark.skip(reason="messina/hmm engines hang — runtime bug pending investigation")
     def test_eval_csv_engine_filter(self):
         """--eval-engines filters correctly via CLI."""
         result = subprocess.run(
