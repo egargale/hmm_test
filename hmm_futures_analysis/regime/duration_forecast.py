@@ -162,7 +162,7 @@ def _fit_coxph(
     except (ImportError, ModuleNotFoundError) as exc:
         raise ImportError(
             "Cox PH model requires the 'lifelines' package. "
-            "Install with: pip install 'hmm-futures-analysis[survival]'"
+            "Install with: pip install hmm-futures-analysis"
         ) from exc
 
     import pandas as pd
