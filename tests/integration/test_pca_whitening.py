@@ -272,11 +272,11 @@ class TestWalkForwardPCA:
             except (ValueError, RuntimeError):
                 pass
         wf = walk_forward_backtest(
-            prices, engine=engine, min_train=min_train, regimes=regimes
+            prices, regimes=regimes, min_train=min_train
         )
         assert "sharpe" in wf
         assert "n_trades" in wf
-        assert isinstance(wf.n_trades, int)
+        assert isinstance(wf["n_trades"], int)
 
     def test_walk_forward_hmm_without_pca_unaffected(self, prices_and_ohlcv):
         import numpy as np
@@ -298,7 +298,7 @@ class TestWalkForwardPCA:
             except (ValueError, RuntimeError):
                 pass
         wf = walk_forward_backtest(
-            prices, engine=engine, min_train=min_train, regimes=regimes
+            prices, regimes=regimes, min_train=min_train
         )
         assert "sharpe" in wf
 
@@ -343,9 +343,9 @@ class TestPipelinePCA:
             engine_config=HMMGenericConfig(pca_variance=0.95),
             ohlcv=ohlcv,
         )
-        assert "engine_info" in output
+        assert output.engine_info is not None
         assert output.engine == "hmm"
-        assert "walk_forward" in output
+        assert output.walk_forward is not None
 
     def test_pipeline_hmm_without_pca_unaffected(self, prices_and_ohlcv):
         from hmm_futures_analysis.regime.engine_configs import HMMGenericConfig
@@ -358,4 +358,4 @@ class TestPipelinePCA:
             engine_config=HMMGenericConfig(),
             ohlcv=ohlcv,
         )
-        assert "engine_info" in output
+        assert output.engine_info is not None

@@ -349,6 +349,28 @@ class TestTransitionMatrixHMM:
 # Module 6: Duration Forecast Contracts
 # ---------------------------------------------------------------------------
 
+
+def _assert_duration_contract(label, df):
+    """Weibull fields are either all positive or all None.
+
+    The all-None case is the documented partial result when the current
+    regime has fewer than 3 completed historical spells (common after a
+    2-state degenerate recovery, which never assigns sideways).
+    """
+    remaining = df.get("expected_remaining_days")
+    shape = df.get("weibull_shape")
+    scale = df.get("weibull_scale")
+    if remaining is None:
+        assert shape is None and scale is None, \
+            f"{label}: partial result must null all Weibull fields, got {df}"
+        assert df.get("days_in_regime", 0) >= 1, \
+            f"{label}: days_in_regime={df.get('days_in_regime')}"
+        return
+    assert remaining > 0, f"{label}: remaining={remaining}"
+    assert shape is not None and shape > 0, f"{label}: shape={shape}"
+    assert scale is not None and scale > 0, f"{label}: scale={scale}"
+
+
 @pytest.mark.slow
 class TestDurationForecastThreshold:
 
@@ -360,12 +382,7 @@ class TestDurationForecastThreshold:
             df = result.duration_forecast
             if df is None:
                 continue
-            assert df.get("expected_remaining_days", 0) > 0, \
-                f"{tname}: remaining={df.get('expected_remaining_days')}"
-            assert df.get("weibull_shape", 0) > 0, \
-                f"{tname}: shape={df.get('weibull_shape')}"
-            assert df.get("weibull_scale", 0) > 0, \
-                f"{tname}: scale={df.get('weibull_scale')}"
+            _assert_duration_contract(tname, df)
 
 
 @pytest.mark.slow
@@ -379,13 +396,7 @@ class TestDurationForecastHMM:
         df = result.duration_forecast
         if df is None:
             return
-        label = f"{tname}-{ename}"
-        assert df.get("expected_remaining_days", 0) > 0, \
-            f"{label}: remaining={df.get('expected_remaining_days')}"
-        assert df.get("weibull_shape", 0) > 0, \
-            f"{label}: shape={df.get('weibull_shape')}"
-        assert df.get("weibull_scale", 0) > 0, \
-            f"{label}: scale={df.get('weibull_scale')}"
+        _assert_duration_contract(f"{tname}-{ename}", df)
 
 
 # ---------------------------------------------------------------------------

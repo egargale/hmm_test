@@ -33,9 +33,11 @@ values and therefore the floors below):
   measured baseline (SPY 0.858, NVDA 1.165, BTC 0.399, KO 0.583, XLE 0.504).
 
 The floors are non-regression baselines re-measured on current master (kappa
--0.0523, worst median delta -1.050), not quality targets; their deviation
-from the originally proposed 0.0 / -1.0 floors is disclosed in the PR body
-([[ADR-0027]]).
+-0.0901, worst median delta -1.275 on fshmm — re-measured after model
+selection became lookahead-free and degenerate downgrades started reaching
+the actual fits; the other engines' medians improved), not quality targets;
+their deviation from the originally proposed 0.0 / -1.0 floors is disclosed
+in the PR body ([[ADR-0027]]).
 
 Panel execution: every cell runs with ``OMP_NUM_THREADS=1`` and at the CLI
 defaults (no flag overrides — [[ADR-0005]] / [[ADR-0019]] fix the parameter
@@ -73,7 +75,9 @@ FSHMM_TIMEOUT = 300  # seconds; 4/5 fshmm cells exceed the 60 s default
 FORECAST_TOL = 1e-9
 PERSISTENCE_FLOOR = 3.0
 KAPPA_FLOOR = -0.10
-BH_DELTA_FLOOR = -1.20
+# Re-measured worst median delta is -1.275 (fshmm); the headroom absorbs
+# BLAS-threading float jitter in near-degenerate HMM fits across machines.
+BH_DELTA_FLOOR = -1.40
 
 REPORT_PATH = ROOT / "runs" / "statistical_report.txt"
 
