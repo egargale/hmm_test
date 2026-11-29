@@ -768,6 +768,10 @@ Default: all five engines (`threshold`, `messina`, `hmm`, `robust_hmm`, `fshmm`)
 | `--eval-engines LIST` | Comma-separated engine names (default: all) |
 | `--eval-cache-dir DIR` | Save yfinance data to CSV (used with `--eval-tickers`/`--eval-statistical`) |
 
+> Cached ticker files older than 24 hours are re-downloaded automatically,
+> so "current regime" never comes from stale data. `--refresh` forces a
+> re-download; `--no-cache` bypasses the cache entirely.
+
 > `--eval-tickers`, `--eval-csv` and `--eval-statistical` are mutually
 > exclusive with each other and with `--ticker`/`--csv`.
 

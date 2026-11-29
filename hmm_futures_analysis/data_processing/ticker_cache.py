@@ -2,9 +2,15 @@
 
 from __future__ import annotations
 
+import time
 from pathlib import Path
 
 import pandas as pd
+
+# Cached ticker files older than this are re-downloaded, so "current regime"
+# cannot silently come from months-old data. --refresh forces it, --no-cache
+# bypasses the cache entirely.
+_MAX_CACHE_AGE_SECONDS = 24 * 3600
 
 
 def _default_cache_dir() -> Path:
@@ -66,6 +72,8 @@ def get_ticker_data(
     no_cache : bool
         Bypass the cache entirely — do not read or write.
 
+    A cached file older than 24 hours is treated as stale and re-downloaded.
+
     Returns
     -------
     pd.DataFrame
@@ -83,9 +91,11 @@ def get_ticker_data(
     path = _cache_path(ticker, cache_dir_path)
 
     if not refresh and path.exists():
-        data = _load_from_cache(path)
-        if data is not None:
-            return data
+        age = time.time() - path.stat().st_mtime
+        if age <= _MAX_CACHE_AGE_SECONDS:
+            data = _load_from_cache(path)
+            if data is not None:
+                return data
 
     data = yfinance.download(ticker, period="max", progress=False)
     if data.empty:

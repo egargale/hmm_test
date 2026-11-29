@@ -262,7 +262,7 @@ def main() -> None:
         "--cache-dir",
         type=str,
         default=None,
-        help="Directory for cached yfinance ticker CSVs (default: ~/.cache/hmm-regime/tickers/).",
+        help="Directory for cached yfinance ticker CSVs (default: ~/.cache/hmm-regime/tickers/). Files older than 24h are re-downloaded.",
     )
     eval_group.add_argument(
         "--refresh",

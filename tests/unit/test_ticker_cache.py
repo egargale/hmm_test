@@ -72,6 +72,41 @@ class TestCacheHit:
         pd.testing.assert_frame_equal(result, fake_df, check_freq=False)
 
 
+class TestCacheStaleness:
+    """Cache files older than the TTL are re-downloaded."""
+
+    def test_stale_cache_triggers_re_download(self, tmp_path, monkeypatch):
+        """Cache file with an old mtime → yfinance called again."""
+        import os
+        import time
+
+        from hmm_futures_analysis.data_processing import ticker_cache
+
+        old_df = _make_fake_ohlcv()
+        new_df = old_df.copy()
+        new_df["Close"] = new_df["Close"] + 10
+
+        cache_dir = tmp_path / "cache"
+        cache_dir.mkdir(parents=True)
+        cache_path = cache_dir / "SPY.csv"
+        old_df.to_csv(cache_path)
+        stale = time.time() - ticker_cache._MAX_CACHE_AGE_SECONDS - 60
+        os.utime(cache_path, (stale, stale))
+
+        calls = []
+
+        def fake_download(ticker, period, progress=False):
+            calls.append((ticker, period))
+            return new_df.copy()
+
+        monkeypatch.setattr("yfinance.download", fake_download)
+
+        result = get_ticker_data("SPY", cache_dir=str(cache_dir))
+
+        assert len(calls) == 1
+        pd.testing.assert_frame_equal(result, new_df, check_freq=False)
+
+
 class TestRefresh:
     """When refresh=True, always re-download and overwrite."""
 
