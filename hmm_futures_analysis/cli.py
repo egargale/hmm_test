@@ -42,12 +42,15 @@ from .utils.logging_config import suppress_stdout_logging
 _FRAMEWORK_VERSION = "hmm_test v0.2.0"
 
 
-def _write_saliency_csv(output, path: str) -> None:
-    """Write fshmm saliency weights to a CSV file."""
+def _write_saliency_csv(output, path: str, threshold: float) -> None:
+    """Write fshmm saliency weights to a CSV file.
+
+    ``selected`` mirrors the engine's own rule: a feature is selected when
+    its saliency weight is >= the pruning threshold.
+    """
     import csv as csv_mod
 
     saliency = output.engine_info.get("feature_saliency")
-    selected = output.engine_info.get("selected_features")
     if saliency is None:
         return
 
@@ -55,8 +58,7 @@ def _write_saliency_csv(output, path: str) -> None:
         writer = csv_mod.writer(f)
         writer.writerow(["feature_index", "saliency_weight", "selected"])
         for i, w in enumerate(saliency):
-            is_sel = "yes" if selected and f"f{i}" in selected else "no"
-            writer.writerow([i, f"{w:.6f}", is_sel])
+            writer.writerow([i, f"{w:.6f}", "yes" if w >= threshold else "no"])
 
 
 def _parse_n_states(value: str) -> str | int:
@@ -461,7 +463,7 @@ def main() -> None:
 
         # Write saliency weights CSV if requested
         if args.saliency_output and args.engine == "fshmm":
-            _write_saliency_csv(output, args.saliency_output)
+            _write_saliency_csv(output, args.saliency_output, args.saliency_threshold)
 
     except Exception as exc:
         if args.json:
