@@ -95,7 +95,7 @@ Historical regime change events extracted from the classified regime sequence by
 _Avoid_: regime changes, regime history
 
 **Duration forecast**:
-Post-processing, now on by default, that estimates how long the current regime will persist. Two survival models: `weibull` (Weibull distribution fit to historical regime durations - default, no extra dependencies) and `cox` (Cox proportional hazards with realized-volatility and spell-return covariates - requires `lifelines`). Outputs expected remaining days, hazard rate, 50%-survival point, and Weibull shape/scale. The Cox model adds covariate-adjusted predictions (`cox_expected_remaining_days`, `cox_coefficients`, `concordance_index`). Opt-out via `duration_forecast=False` on `pipeline.run()`.
+Post-processing, off by default, that estimates how long the current regime will persist. Two survival models: `weibull` (Weibull distribution fit to historical regime durations - default, no extra dependencies) and `cox` (Cox proportional hazards with realized-volatility and spell-return covariates - requires `lifelines`). Outputs expected remaining days, hazard rate, 50%-survival point, and Weibull shape/scale. The Cox model adds covariate-adjusted predictions (`cox_expected_remaining_days`, `cox_coefficients`, `concordance_index`). Opt-in via `--duration-forecast` on the CLI or `duration_forecast=True` on `pipeline.run()`.
 _Avoid_: regime length prediction, time-to-transition
 
 **Verdict**:
