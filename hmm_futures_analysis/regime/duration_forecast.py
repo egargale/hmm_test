@@ -9,12 +9,15 @@ from any engine.
 
 from __future__ import annotations
 
-from typing import NamedTuple
+from typing import TYPE_CHECKING, NamedTuple
 
 import numpy as np
 from scipy.integrate import quad
 from scipy.optimize import minimize
 from scipy.stats import weibull_min
+
+if TYPE_CHECKING:  # pandas is imported lazily where it is actually used
+    import pandas as pd
 
 _STATE_NAMES = ("bear", "sideways", "bull")
 _MIN_SPELLS = 3  # minimum completed spells per regime to fit
