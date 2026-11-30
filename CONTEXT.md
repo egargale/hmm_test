@@ -12,6 +12,14 @@ _Avoid_: model, mode, method, strategy
 A bias-free backtest where at each bar `t`, only data up to `t-1` is used for regime classification. The position at bar `t` is determined by the regime at `t-1`. The default **binary** mode maps the filtered regime to `{-1, 0, +1}`. The opt-in **signal** mode (`--signal-sizing`) keeps the filter-gated direction but scales the position by `clip(P(bull) - P(bear), -1, 1)`; `--signal-floor` flattens small positions. Produces trade-level results: Sharpe, max drawdown, trade count, win rate, profit factor, total return, and `sizing_mode`.
 _Avoid_: rolling backtest, historical simulation
 
+**Activity collapse**:
+The failure mode where a walk-forward HMM engine holds a single regime call for the entire window instead of switching, leaving roughly one trade per ticker. It is not a crash and not a degenerate fit — the engine fits cleanly and simply never transitions. Measured activity is the only symptom: at one trade per ticker, Δ-Sharpe versus buy-and-hold is determined by whether the first call after `min_train` was correct, and win rate collapses to 0% or 100% by construction. Distinct from a degenerate fit (which triggers state-count recovery) and from whipsaw (too many transitions).
+_Avoid_: undertrading, stuck engine, dead engine, degenerate fit
+
+**Default re-anchor**:
+Re-measuring an engine's shipped defaults against the current walk-forward path and adopting the winners — or explicitly re-confirming the existing values when nothing beats them. Evidence from a sweep run under superseded code, or under a baseline that differs from the shipped config, cannot anchor a default. A re-anchor with no parameter change is a valid outcome and must be recorded as one.
+_Avoid_: tuning, retune, parameter optimisation, hyperparameter search
+
 **Regime**:
 The market condition at a point in time, one of {Bear (0), Sideways (1), Bull (2)}. Bears are declining markets, Bulls are rising markets, Sideways are range-bound. In the default binary trading model, state 0 maps to Short, 1 to Flat, 2 to Long. In signal-sizing mode the state gates the allowed direction and the signal scales the fractional position within it.
 _Avoid_: state (ambiguous - could mean HMM latent state or mapped regime)
