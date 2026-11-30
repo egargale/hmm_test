@@ -8,17 +8,61 @@ from __future__ import annotations
 
 import pytest
 
+from hmm_futures_analysis.regime.engine_configs import (
+    FSHMMConfig,
+    HMMGenericConfig,
+    HMMMMessinaConfig,
+    RobustHMMConfig,
+)
+from hmm_futures_analysis.regime.engine_protocol import ENGINE_REGISTRY, resolve_engine
 from hmm_futures_analysis.regime.engines.fshmm import FSHMMEngine
 from hmm_futures_analysis.regime.engines.hmm_generic import HMMGenericEngine
 from hmm_futures_analysis.regime.engines.hmm_messina import HMMMMessinaEngine
 from hmm_futures_analysis.regime.engines.robust_hmm import RobustHMMEngine
 
 
+HMM_CONFIGS = (
+    HMMGenericConfig(),
+    HMMMMessinaConfig(),
+    RobustHMMConfig(),
+    FSHMMConfig(),
+)
+
+
+@pytest.mark.parametrize("config", HMM_CONFIGS, ids=lambda c: c.name)
+def test_engine_constructor_default_matches_config_default(config):
+    """Each default is written twice — once on the config, once on the engine
+    constructor — and the config is the source of truth (ADR-0019).
+
+    The copies drift silently: ``resolve_engine`` forwards the config value, so
+    a stale constructor default only shows up for direct instantiation and for
+    readers who trust the signature.
+    """
+    engine_class, _ = ENGINE_REGISTRY[config.name]
+    assert engine_class().default_refit_every == config.default_refit_every
+
+
+@pytest.mark.parametrize("config", HMM_CONFIGS, ids=lambda c: c.name)
+def test_config_refit_default_matches_resolved_engine(config):
+    """``resolve_engine`` drops the dwell/hysteresis fields and forwards the
+    rest; nothing else may be silently overridden on the way in.
+    """
+    assert resolve_engine(config).default_refit_every == config.default_refit_every
+
+
+def test_fshmm_config_and_engine_agree_on_defaults():
+    """Every fshmm default the config ships must reach the engine unchanged."""
+    config = FSHMMConfig()
+    engine = resolve_engine(config)
+    assert engine.pca_variance == config.pca_variance
+    assert engine.saliency_threshold == config.saliency_threshold
+
+
 ENGINE_CLASSES_WITH_DEFAULTS = [
     (HMMGenericEngine, 50),
     (HMMMMessinaEngine, 50),
     (RobustHMMEngine, 100),
-    (FSHMMEngine, 100),
+    (FSHMMEngine, 50),
 ]
 
 
@@ -80,7 +124,7 @@ def test_config_dataclasses_have_default_refit_every():
     assert HMMGenericConfig().default_refit_every == 50
     assert HMMMMessinaConfig().default_refit_every == 50
     assert RobustHMMConfig().default_refit_every == 100
-    assert FSHMMConfig().default_refit_every == 20
+    assert FSHMMConfig().default_refit_every == 50
 
 
 def test_default_refit_every_survives_resolve_engine():

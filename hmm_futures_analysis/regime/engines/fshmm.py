@@ -35,7 +35,7 @@ class FSHMMEngine(HMMEngineBase):
         max_iter: int = 50,
         tol: float = 1e-4,
         random_state: int = 42,
-        default_refit_every: int = 100,
+        default_refit_every: int = 50,
     ) -> None:
         super().__init__(
             n_states=n_states,

@@ -81,7 +81,7 @@ class FSHMMConfig:
     pca_variance: float | None = None
     reverse_classify: bool = False
     saliency_threshold: float = 0.5
-    default_refit_every: int = 20
+    default_refit_every: int = 50
     default_dwell_bars: int = 0
     default_hysteresis_delta: float = 0.0
 
