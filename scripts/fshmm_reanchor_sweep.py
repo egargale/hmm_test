@@ -43,9 +43,12 @@ MIN_TRAIN = 252
 DWELL_BARS = 0
 HYSTERESIS_DELTA = 0.0
 
-SHIPPED_PCA = None
-SHIPPED_SALIENCY = 0.5
-SHIPPED_REFIT = 20
+# Derived, never re-typed: a hardcoded baseline is how the sweep this ADR
+# replaces went stale against the config it was supposed to justify.
+_SHIPPED = FSHMMConfig()
+SHIPPED_PCA = _SHIPPED.pca_variance
+SHIPPED_SALIENCY = _SHIPPED.saliency_threshold
+SHIPPED_REFIT = _SHIPPED.default_refit_every
 
 
 def wave_configs(
