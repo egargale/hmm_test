@@ -81,26 +81,30 @@ Number of HMM hidden states for HMM engines (messina, hmm, robust_hmm, fshmm).
 
 **Recommendation**: Start with 3. Only increase if AIC/BIC shows significant improvement and the additional states have clear economic interpretation.
 
-### `--dwell-bars` (default: 0)
+### `--dwell-bars` (default: `auto`)
 
 Dwell-time filter for walk-forward backtesting. Requires N consecutive same-regime bars before switching position. Eliminates brief whipsaw flips.
 
+The default `auto` resolves to the engine default (threshold 3, all HMM engines 0 — ADR-0019).
+
 | Value | Effect |
 |-------|--------|
-| 0 | Disabled (default). No dwell filter applied. |
+| 0 | Disabled. Explicit 0 turns the filter off. |
 | 1–3 | Light filtering. Eliminates single-bar flips. |
 | 3–5 | Moderate. Good for daily data on volatile assets. |
 | 5+ | Heavy. Only persistent regime changes trigger switches. |
 
 **Recommendation**: Start with 3 for daily data. Combine with `--hysteresis` for strongest whipsaw protection.
 
-### `--hysteresis` (default: 0.0)
+### `--hysteresis` (default: `auto`)
 
 Hysteresis filter for walk-forward backtesting. Requires posterior probability margin > D to switch regime. Only applies to HMM engines (which produce posterior probabilities).
 
+The default `auto` resolves to the engine default (0.0 on every engine — ADR-0019).
+
 | Value | Effect |
 |-------|--------|
-| 0.0 | Disabled (default). |
+| 0.0 | Disabled. Explicit 0.0 turns the filter off. |
 | 0.05–0.10 | Light. Only low-confidence switches are suppressed. |
 | 0.10–0.20 | Moderate. Model must be fairly confident to switch. |
 | 0.20+ | Aggressive. Only very confident regime changes pass. |

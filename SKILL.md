@@ -77,8 +77,8 @@ The Messina, HMM, robust_hmm, and fshmm engines require OHLCV data and automatic
 | `--threshold` | float | 0.05 | Return threshold for bull/bear classification. |
 | `--min-train` | int | 252 | Minimum bars before walk-forward trading starts. |
 | `--n-states` | int/`auto` | 3 | Number of HMM states. Pass `auto` for BIC-based selection (ignored by threshold engine). |
-| `--dwell-bars` | int | 0 | Dwell-time filter: require N consecutive same-regime bars before switching position. 0 = disabled. |
-| `--hysteresis` | float | 0.0 | Hysteresis filter: require posterior probability margin > D to switch regime. 0.0 = disabled. No-op for threshold engine. |
+| `--dwell-bars` | int/`auto` | `auto` | Dwell-time filter: require N consecutive same-regime bars before switching position. `auto` (the default) resolves to the engine default: threshold 3, all HMM engines 0. Explicit 0 = disabled. |
+| `--hysteresis` | float/`auto` | `auto` | Hysteresis filter: require posterior probability margin > D to switch regime. `auto` (the default) resolves to the engine default: 0.0 on every engine. Explicit 0.0 = disabled. No-op for threshold engine. |
 | `--signal-sizing` | flag | off | Opt-in signal-sized positions: `clip(P(bull) − P(bear), −1, 1)` within the filtered direction. Requires an HMM engine; binary −1/0/+1 is the default. |
 | `--signal-floor` | float | 0.0 | Signal-sizing floor in `[0, 1]`: flatten positions with `abs(position) < F`. Requires `--signal-sizing`. |
 | `--duration-forecast` | flag | off | Enable regime duration forecasting via survival analysis (Weibull). |
@@ -86,7 +86,11 @@ The Messina, HMM, robust_hmm, and fshmm engines require OHLCV data and automatic
 | `--robust-method` | str | `huber` | Robust estimator: `huber` (IRLS) or `mcd` (MinCovDet). Used by robust_hmm engine. |
 | `--saliency-threshold` | float | 0.5 | Features with saliency below this threshold are pruned. Used by fshmm engine. |
 | `--saliency-output` | path | — | Save fshmm saliency weights to CSV file (feature_index, saliency_weight, selected). Used by fshmm engine. |
-| `--pca-variance` | float | — | PCA variance threshold for dimensionality reduction (constructor-only, no CLI flag). E.g. `0.95` retains 95% variance. Used by HMM engines. |
+| `--pca-variance` | float | engine default | PCA variance threshold for dimensionality reduction. E.g. `0.95` retains 95% variance. Per-engine dataclass defaults: messina `0.95`, robust_hmm `0.90`, hmm/fshmm off. Used by HMM engines. |
+| `--transitions` | int | — | Show the N most recent regime transitions in terminal output (0 = all). JSON output always includes `regime_transitions`. |
+| `--reverse-classify` | flag | off | Reverse the walk-forward classify direction (backward-expanding) so degeneration hits old bars instead of recent ones (ADR-0023). Adds `engine_info.reverse_classify`, `lookahead_bias_warning`, and `lookahead_bias_caveat` plus a terminal warning — the backtest then contains lookahead bias, so treat it as display-only, never for backtest-driven decisions. |
+| `--cache-dir` | path | `~/.cache/hmm-regime/tickers/` | Directory for cached yfinance ticker CSVs. Files older than 24h are re-downloaded. `--refresh` forces a re-download; `--no-cache` bypasses the cache entirely. |
+| `--eval-tickers`, `--eval-csv`, `--eval-statistical`, `--eval-engines` | str | — | Batch eval modes: run engines across tickers/CSVs, optionally filtered by engine; `--eval-statistical` prints the cross-engine agreement + buy-and-hold delta report (ADR-0027/0028). `--eval-cache-dir` saves downloads to CSV. See USAGE.md. |
 
 ## State Interpretation
 
@@ -133,6 +137,10 @@ The threshold engine uses rolling return to classify: above `+threshold` = Bull,
     "feature_saliency": [0.85, 0.92, 0.32, 0.11, 0.88],
     "selected_features": ["log_ret", "rsi_14", "sma_50"]
   },
+  "verdict": {
+    "verdict": "bullish",
+    "confidence": 0.82
+  },
   "duration_forecast": {
     "current_regime": "bull",
     "days_in_regime": 45,
@@ -146,7 +154,12 @@ The threshold engine uses rolling return to classify: above `+threshold` = Bull,
     {"date": "2026-03-15", "from_regime": "sideways", "to_regime": "bull", "bar_index": 2450},
     {"date": "2026-01-10", "from_regime": "bear", "to_regime": "sideways", "bar_index": 2398}
   ],
-  "framework": "hmm_regime_detection v0.5.0",
+  "timing": {
+    "total_wall_seconds": 12.4,
+    "phases": {"precompute": 1.2, "walk_forward_classify": 8.1, "walk_forward_backtest": 2.3},
+    "walk_forward_classify_stats": {"min": 0.001, "median": 0.012, "p99": 0.045, "n_calls": 2000}
+  },
+  "framework": "hmm_test v0.2.0",
   "disclaimer": "Regime detection is probabilistic. Past transitions do not guarantee future regimes. Not financial advice."
 }
 ```
@@ -189,6 +202,27 @@ All values are floats (may be `null` for insufficient data):
 | `feature_saliency` | Per-feature saliency weights (fshmm engine only) |
 | `selected_features` | Feature names with saliency ≥ threshold (fshmm engine only) |
 | `caveat` | Present on HMM engines: warns about label instability on re-fit |
+| `reverse_classify` | `true` when `--reverse-classify` was used; paired with `lookahead_bias_warning` and `lookahead_bias_caveat` |
+
+### Verdict fields
+
+Always present in JSON output.
+
+| Field | Description |
+|-------|-------------|
+| `verdict.verdict` | One of `bullish`, `bearish`, `neutral`, `transition_bull`, `transition_bear`. Continuation vs. transition is decided from the 1-step forecast; Sideways uses `abs(signal)` against a duration-aging dynamic threshold (see `_compute_verdict()`). |
+| `verdict.confidence` | `abs(signal)` in `[0, 1]`. Higher = stronger conviction. |
+
+### Timing fields
+
+Always present in JSON output (`profile=True` is the CLI default).
+
+| Field | Description |
+|-------|-------------|
+| `timing.total_wall_seconds` | Total wall-clock seconds for the run. |
+| `timing.phases` | Per-phase seconds. Keys depend on engine/path: `precompute`, `walk_forward_classify`, `walk_forward_backtest` (all engines), plus `bic_select_n_states` with `--n-states auto`. |
+| `timing.walk_forward_classify_stats` | `min`/`median`/`p99` per-bar classify latency and `n_calls`. HMM engines only — absent for `threshold`. |
+| `timing.bic_detail` | Per-candidate `{total_s, restarts}` inside BIC selection. Present only with `--n-states auto`. |
 
 ## Processing Pipeline
 
@@ -252,16 +286,18 @@ done
 
 When `--n-states auto` is passed, the HMM engine evaluates candidate state counts (2–max) using the Bayesian Information Criterion (BIC). For each candidate `k`, it fits a GaussianHMM with 3 restarts and selects the lowest-BIC count. A short-data guard (`effective_max = min(max_states, max(2, n // 10))`) prevents degenerate fits on small datasets. PCA-compatible: BIC automatically uses PCA-reduced features when `pca_variance` is set.
 
-### PCA Whitening (constructor-only)
+### PCA Whitening (`--pca-variance`)
 
-HMM and Messina engines accept a `pca_variance` parameter (float, e.g. `0.95`). When set, PCA whitening is applied inside `_fit_hmm_on_slice()` — after z-score, before HMM fit. The component count is determined by the variance threshold on the first refit and reused for subsequent refits to maintain dimensional consistency for `_match_states()`. This is currently a constructor-only parameter with no CLI flag.
+HMM engines accept a `pca_variance` parameter (float, e.g. `0.95`). When set, PCA whitening is applied inside `_fit_hmm_on_slice()` — after z-score, before HMM fit. The component count is determined by the variance threshold on the first refit and reused for subsequent refits to maintain dimensional consistency for `_match_states()`.
+
+Per-engine dataclass defaults (ADR-0019): **messina `0.95`**, **robust_hmm `0.90`**, hmm and fshmm off (`None`). Pass `--pca-variance` to override any engine's default. The CLI cannot turn PCA off for an engine that defaults to it — use `pca_variance=None` from the Python API for that.
 
 ### Walk-Forward Whipsaw Filters
 
 Two optional filters reduce excessive position switching in walk-forward backtests:
 
-- **Dwell-time** (`--dwell-bars N`): Requires N consecutive bars of the same new regime before switching position. Default 0 = disabled.
-- **Hysteresis** (`--hysteresis D`): Requires the posterior probability margin (new regime's probability minus current regime's probability) to exceed D before switching. Default 0.0 = disabled. No-op for the threshold engine (no posteriors).
+- **Dwell-time** (`--dwell-bars N`): Requires N consecutive bars of the same new regime before switching position. Default `auto` = engine default: threshold 3, all HMM engines 0 (ADR-0019). Explicit 0 = disabled.
+- **Hysteresis** (`--hysteresis D`): Requires the posterior probability margin (new regime's probability minus current regime's probability) to exceed D before switching. Default `auto` = engine default: 0.0 on every engine (ADR-0019). Explicit 0.0 = disabled. No-op for the threshold engine (no posteriors).
 - **Logic**: AND — both filters must agree to allow a switch.
 
 ### Duration Forecasting (`--duration-forecast`)

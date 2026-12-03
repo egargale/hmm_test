@@ -346,14 +346,16 @@ These parameters apply to all engines.
 | Parameter | Default | Description |
 |---|---|---|
 | `--min-train` | 252 | Minimum bars before walk-forward trading starts. Lower values trade earlier but with less stable models. |
-| `--dwell-bars` | 0 | **Dwell-time filter.** Require N consecutive same-regime bars before switching position. 0 = disabled, `auto` = use engine default. |
-| `--hysteresis` | 0.0 | **Hysteresis filter.** Require posterior probability margin > D to switch regime. 0.0 = disabled, `auto` = use engine default. HMM engines only. |
+| `--dwell-bars` | `auto` | **Dwell-time filter.** Require N consecutive same-regime bars before switching position. `auto` (the CLI default) resolves to the engine default: threshold 3, all HMM engines 0. Explicit 0 = disabled. |
+| `--hysteresis` | `auto` | **Hysteresis filter.** Require posterior probability margin > D to switch regime. `auto` (the CLI default) resolves to the engine default: 0.0 on every engine. Explicit 0.0 = disabled. HMM engines only. |
 | `--signal-sizing` | off | **Opt-in signal-sized positions.** Size each position by `clip(P(bull) − P(bear), −1, 1)` within the direction allowed by the filters. Requires an HMM engine (not threshold). Binary −1/0/+1 remains the default. |
 | `--signal-floor` | 0.0 | **Signal-sizing floor.** In signal mode, flatten positions with `abs(position) < F`. `F` must be in `[0, 1]` and requires `--signal-sizing`. Strict `<`: a position exactly at `F` is kept. |
 | `--n-states` | 3 | Number of HMM states. Integer ≥ 2, or `auto` for BIC-based selection (2–6). HMM engines only. |
 | `--duration-forecast` | off | Enable regime duration forecasting via survival analysis. See [Duration Forecasting](#duration-forecasting). |
 | `--duration-model` | `weibull` | Survival model: `weibull` or `cox` (requires `lifelines`). |
 | `--transitions` | disabled | Show N most recent regime transitions in terminal output. 0 = show all. JSON output always includes `regime_transitions`. |
+| `--reverse-classify` | off | Reverse the walk-forward classify direction (backward-expanding) so degeneration hits old bars instead of recent ones. See [Reverse Classify](#reverse-classify). |
+| `--cache-dir DIR` | `~/.cache/hmm-regime/tickers/` | Directory for cached yfinance ticker CSVs. Files older than 24h are re-downloaded; pairs with `--refresh` and `--no-cache`. |
 | `--json` | off | Output structured JSON to stdout. Suppresses terminal pretty-print. |
 
 ### Output Format
@@ -386,10 +388,10 @@ python -m hmm_futures_analysis.cli --ticker SPY --engine fshmm --dwell-bars auto
 | Engine | `dwell_bars` | `hysteresis_delta` | Rationale |
 |---|---|---|---|
 | `threshold` | 3 | 0.0 | High trade frequency (100+ trades); dwell filters noise |
-| `hmm` | 0 | 0.1 | Already sticky; hysteresis on signal strength only |
-| `messina` | 0 | 0.1 | Low frequency; hysteresis only |
-| `robust_hmm` | 0 | 0.1 | Very low frequency; hysteresis only |
-| `fshmm` | 2 | 0.05 | Low-medium frequency; light dwell + light hysteresis |
+| `hmm` | 0 | 0.0 | ADR-0019 sweep: hysteresis 0.1 → 0.0 (no Sharpe gain); already sticky |
+| `messina` | 0 | 0.0 | ADR-0019 sweep: hysteresis 0.1 → 0.0; low trade frequency already |
+| `robust_hmm` | 0 | 0.0 | ADR-0019 sweep: hysteresis 0.1 → 0.0; low trade frequency already |
+| `fshmm` | 0 | 0.0 | ADR-0019 sweep re-confirmed the shipped 0/0.0 defaults |
 
 > **Key insight:** HMM engines are typically **too sticky** (3–20 trades over
 > 10 years), not whipsawing. Adding dwell-bars to them would make things worse.
@@ -426,6 +428,32 @@ in the new regime before acting.
 > Both filters can be combined: `--dwell-bars 3 --hysteresis 0.1`.
 > Use `auto` for both to get the recommended defaults per engine:
 > `--dwell-bars auto --hysteresis auto`.
+
+---
+
+## Reverse Classify (`--reverse-classify`)
+
+Off by default. Reverses the walk-forward classify direction so iteration runs
+backward from the most recent bar (ADR-0023, Issue #102). Use it when a
+degenerate fit (ADR-0018) hits *recent* bars: reversing pushes the
+degeneration onto old bars instead, so the current regime call stays intact.
+
+```bash
+python -m hmm_futures_analysis.cli --ticker SPY --engine hmm --reverse-classify --json
+```
+
+**Lookahead warning**: with a reversed classify direction, the regime at bar
+`t` is partially informed by data from `t+1 … n`. The output therefore carries:
+
+| Field | Value |
+|---|---|
+| `engine_info.reverse_classify` | `true` |
+| `engine_info.lookahead_bias_warning` | `true` |
+| `engine_info.lookahead_bias_caveat` | "Walk-forward backtest contains lookahead bias: regime at bar t is partially informed by data from t+1 … n. Use for display only, not backtest-driven decisions." |
+
+Terminal output prints a matching `⚠ LOOKAHEAD BIAS` warning. Treat the
+walk-forward metrics of a reverse-classify run as display-only — never use
+them for backtest-driven decisions.
 
 ---
 
@@ -616,8 +644,8 @@ spells to fit, and the output will contain `null` values.
     "weibull_scale": 80.0
   },
   "timing": {
-    "total_s": 12.4,
-    "phases": { "feature_engineering": 1.2, "regime_classification": 8.1, "walk_forward": 2.3, "forecast": 0.1 },
+    "total_wall_seconds": 12.4,
+    "phases": { "precompute": 1.2, "walk_forward_classify": 8.1, "walk_forward_backtest": 2.3 },
     "walk_forward_classify_stats": { "min": 0.001, "median": 0.012, "p99": 0.045, "n_calls": 2000 }
   },
   "framework": "hmm_test v0.2.0",
@@ -637,9 +665,10 @@ spells to fit, and the output will contain `null` values.
 | `walk_forward.sizing_mode` | `"binary"` / `"signal"` | Which position model produced these metrics. Present in every run, including empty results. |
 | `verdict.verdict` | string | One of `"bullish"`, `"bearish"`, `"neutral"`, `"transition_bull"`, `"transition_bear"`. Always present. |
 | `verdict.confidence` | 0 to 1 | `abs(signal)`. Higher = stronger conviction. |
-| `timing.total_s` | float | Total wall-clock time in seconds. Always present. |
+| `timing.total_wall_seconds` | float | Total wall-clock time in seconds. Always present (CLI runs with `profile=True`). |
 | `regime_transitions` | list | Chronological list of regime change events. Each entry has `date`, `from_regime`, `to_regime`, `bar_index`. Always present in JSON. |
-| `timing.phases` | dict | Per-phase timing: `feature_engineering`, `regime_classification`, `walk_forward`, `forecast`. |
+| `timing.phases` | dict | Per-phase timing. Keys depend on engine/path: `precompute`, `walk_forward_classify`, `walk_forward_backtest`, plus `bic_select_n_states` with `--n-states auto`. |
+| `timing.walk_forward_classify_stats` | dict | `min`/`median`/`p99` per-bar classify latency and `n_calls`. HMM engines only — absent for `threshold`. |
 
 ---
 
@@ -767,10 +796,12 @@ Default: all five engines (`threshold`, `messina`, `hmm`, `robust_hmm`, `fshmm`)
 | `--eval-statistical LIST` | Comma-separated tickers for the statistical report |
 | `--eval-engines LIST` | Comma-separated engine names (default: all) |
 | `--eval-cache-dir DIR` | Save yfinance data to CSV (used with `--eval-tickers`/`--eval-statistical`) |
+| `--cache-dir DIR` | Ticker CSV cache directory (default `~/.cache/hmm-regime/tickers/`; also applies to eval modes) |
 
 > Cached ticker files older than 24 hours are re-downloaded automatically,
-> so "current regime" never comes from stale data. `--refresh` forces a
-> re-download; `--no-cache` bypasses the cache entirely.
+> so "current regime" never comes from stale data. `--cache-dir` sets where
+> the cache lives, `--refresh` forces a re-download; `--no-cache` bypasses
+> the cache entirely.
 
 > `--eval-tickers`, `--eval-csv` and `--eval-statistical` are mutually
 > exclusive with each other and with `--ticker`/`--csv`.

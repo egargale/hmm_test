@@ -63,15 +63,15 @@ Automatic selection of the number of HMM latent states via Bayesian Information 
 _Avoid_: auto-tuning, state optimization
 
 **PCA whitening**:
-Optional dimensionality reduction applied after z-score normalization and before `model.fit()` inside `_fit_hmm_on_slice()`. Opt-in per engine via `pca_variance` parameter (e.g. 0.95 = keep 95% of variance). Reduces the generic engine's ~50 features to ~10-15 components. Component count is sticky - determined on first refit, reused on subsequent refits. Per ADR-0005.
+Optional dimensionality reduction applied after z-score normalization and before `model.fit()` inside `_fit_hmm_on_slice()`. Per-engine dataclass defaults: messina `0.95` and robust_hmm `0.90` (PCA on), hmm and fshmm off (`None`) — per ADR-0019. Override per run with `--pca-variance` (e.g. 0.95 = keep 95% of variance). Reduces the generic engine's ~50 features to ~10-15 components. Component count is sticky - determined on first refit, reused on subsequent refits. Per ADR-0005.
 _Avoid_: feature reduction, dimensionality reduction (use PCA whitening)
 
 **Dwell-time filter** (`--dwell-bars N`):
-Walk-forward filter that requires a regime to persist for N consecutive bars before the position changes. Lives in `walk_forward.py`, not inside engines (ADR-0003). Counter resets when the candidate regime changes. Default 0 = disabled.
+Walk-forward filter that requires a regime to persist for N consecutive bars before the position changes. Lives in `walk_forward.py`, not inside engines (ADR-0003). Counter resets when the candidate regime changes. CLI default `auto` resolves to the engine default (threshold 3, all HMM engines 0 — ADR-0019); explicit 0 = disabled.
 _Avoid_: hold period, minimum hold
 
 **Hysteresis filter** (`--hysteresis D`):
-Walk-forward filter that only switches regimes when the posterior probability of the new regime exceeds the current regime's by a margin `> D`. Requires `posteriors` from `ClassifyResult` - no-op for the threshold engine (which returns `posteriors=None`). Lives in `walk_forward.py` (ADR-0003, ADR-0007). Default 0.0 = disabled.
+Walk-forward filter that only switches regimes when the posterior probability of the new regime exceeds the current regime's by a margin `> D`. Requires `posteriors` from `ClassifyResult` - no-op for the threshold engine (which returns `posteriors=None`). Lives in `walk_forward.py` (ADR-0003, ADR-0007). CLI default `auto` resolves to the engine default (0.0 on every engine — ADR-0019); explicit 0.0 = disabled.
 _Avoid_: probability threshold, confidence filter
 
 **Posteriors**:

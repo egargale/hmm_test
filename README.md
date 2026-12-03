@@ -28,7 +28,9 @@ Given a ticker or CSV with price data, it outputs a structured JSON with:
 - **Current regime** — Bull, Bear, or Sideways
 - **Transition matrix** — probabilities of switching between regimes
 - **Signal** — `P(bull) - P(bear)` in `[-1, 1]`
-- **Walk-forward backtest** — Sharpe, max drawdown, trade count, win rate, profit factor
+- **Walk-forward backtest** — Sharpe, max drawdown, trade count, win rate, profit factor, total return
+- **Verdict** — actionable `bullish` / `bearish` / `neutral` / `transition_bull` / `transition_bear` call with `confidence = |signal|`
+- **Timing** — total wall-clock seconds and per-phase timings
 - **Forecasts** — 1-step, 5-step, 20-step regime probabilities
 - **Duration forecast** — expected remaining bars of current regime via Weibull or Cox survival analysis
 - **Five independent engines** — threshold (close-only), messina (HMM + 19 features), hmm (HMM + ~50 features), robust_hmm (outlier-resistant), fshmm (feature saliency HMM)
@@ -99,6 +101,10 @@ Given a ticker or CSV with price data, it outputs a structured JSON with:
     "feature_saliency": [0.85, 0.92, 0.32, 0.11, 0.88],
     "selected_features": ["log_ret", "rsi_14", "sma_50"]
   },
+  "verdict": {
+    "verdict": "bullish",
+    "confidence": 0.82
+  },
   "duration_forecast": {
     "current_regime": "bull",
     "days_in_regime": 45,
@@ -112,14 +118,19 @@ Given a ticker or CSV with price data, it outputs a structured JSON with:
     {"date": "2026-03-15", "from_regime": "sideways", "to_regime": "bull", "bar_index": 2450},
     {"date": "2026-01-10", "from_regime": "bear", "to_regime": "sideways", "bar_index": 2398}
   ],
-  "framework": "hmm_regime_detection v0.5.0",
+  "timing": {
+    "total_wall_seconds": 12.4,
+    "phases": {"precompute": 1.2, "walk_forward_classify": 8.1, "walk_forward_backtest": 2.3},
+    "walk_forward_classify_stats": {"min": 0.001, "median": 0.012, "p99": 0.045, "n_calls": 2000}
+  },
+  "framework": "hmm_test v0.2.0",
   "disclaimer": "Regime detection is probabilistic. Past transitions do not guarantee future regimes. Not financial advice."
 }
 ```
 
 ## Full Documentation
 
-See [SKILL.md](SKILL.md) for the complete agent-facing skill definition, arguments, contract schema, composition patterns, and gotchas. See [references/](references/) for deep dives on HMM theory, feature engineering, backtesting, configuration, and troubleshooting.
+See [SKILL.md](SKILL.md) for the complete agent-facing skill definition, arguments, contract schema, composition patterns, and gotchas. See [USAGE.md](USAGE.md) for the full CLI reference (every flag, eval modes, per-engine parameters) and [references/](references/) for deep dives on HMM theory, feature engineering, backtesting, configuration, and troubleshooting.
 
 ## License
 

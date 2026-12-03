@@ -5,7 +5,19 @@ Tests verify that documentation accurately lists the five engines
 forecasting, with current usage examples and output contracts.
 """
 
+from __future__ import annotations
+
 from pathlib import Path
+import re
+
+from hmm_futures_analysis.regime._result_assembly import _FRAMEWORK_VERSION
+from hmm_futures_analysis.regime.engine_configs import (
+    FSHMMConfig,
+    HMMGenericConfig,
+    HMMMMessinaConfig,
+    RobustHMMConfig,
+    ThresholdConfig,
+)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 
@@ -316,3 +328,216 @@ class TestConfigurationMdNoStaleHmmFlags:
             "configuration.md should not qualify --n-states as HMM-only"
         )
         assert "--no-hmm" not in text, "configuration.md should not contain '--no-hmm'"
+
+
+# ── Drift guards: defaults pinned to code (ADR-0019) ────────────────────
+#
+# Commit 824256d (ADR-0019) changed runtime defaults — CLI --dwell-bars/
+# --hysteresis became 'auto', per-engine filter defaults were re-anchored,
+# PCA became default-on for messina/robust_hmm — but only CONTEXT.md's
+# suitability table was updated. These tests read the defaults from code
+# and assert the docs say the same thing.
+
+
+def _usage() -> str:
+    return (REPO_ROOT / "USAGE.md").read_text()
+
+
+def _context() -> str:
+    return (REPO_ROOT / "CONTEXT.md").read_text()
+
+
+def _cli_default(flag: str) -> str | None:
+    """Extract ``default=`` for *flag* from cli.py's add_argument call."""
+    src = (REPO_ROOT / "hmm_futures_analysis" / "cli.py").read_text()
+    for chunk in src.split("add_argument(")[1:]:
+        if not chunk.lstrip().startswith(f'"{flag}"'):
+            continue
+        m = re.search(r'default=(?:"([^"]*)"|([A-Za-z_][\w.]*|\d+))', chunk)
+        if m:
+            return m.group(1) if m.group(1) is not None else m.group(2)
+        return None
+    return None
+
+
+class TestFilterDefaultsMatchCode:
+    """ADR-0019: CLI filter defaults are 'auto', resolved from engine configs."""
+
+    def test_cli_defaults_are_auto(self):
+        """--dwell-bars and --hysteresis must default to 'auto' in cli.py."""
+        assert _cli_default("--dwell-bars") == "auto"
+        assert _cli_default("--hysteresis") == "auto"
+
+    def test_skill_rows_document_auto_default(self):
+        """SKILL.md's argument table must show `auto` as both defaults."""
+        rows = [
+            line
+            for line in _skill().splitlines()
+            if line.startswith("| `--dwell-bars` |") or line.startswith("| `--hysteresis` |")
+        ]
+        assert len(rows) == 2, "SKILL.md argument table must list both filters"
+        for row in rows:
+            assert "`auto`" in row, f"SKILL.md row lacks `auto` default: {row}"
+
+    def test_no_stale_disabled_by_default_claims(self):
+        """No living doc may claim the filters default to off."""
+        stale = ("Default 0 = disabled", "Default 0.0 = disabled", "Disabled (default)")
+        for name in (
+            "SKILL.md",
+            "USAGE.md",
+            "CONTEXT.md",
+            "README.md",
+            "references/configuration.md",
+        ):
+            text = (REPO_ROOT / name).read_text()
+            for phrase in stale:
+                assert phrase not in text, (
+                    f"{name} still claims {phrase!r}; filters default to 'auto'"
+                )
+
+    def test_usage_per_engine_table_matches_engine_configs(self):
+        """USAGE.md's per-engine defaults table must equal engine_configs.py."""
+        configs = {
+            "threshold": ThresholdConfig,
+            "hmm": HMMGenericConfig,
+            "messina": HMMMMessinaConfig,
+            "robust_hmm": RobustHMMConfig,
+            "fshmm": FSHMMConfig,
+        }
+        usage = _usage()
+        for name, cls in configs.items():
+            cfg = cls()
+            row = next(
+                (ln for ln in usage.splitlines() if ln.startswith(f"| `{name}` |")),
+                None,
+            )
+            assert row, f"USAGE.md missing per-engine filter row for {name!r}"
+            cells = [c.strip() for c in row.strip().strip("|").split("|")]
+            assert int(cells[1]) == cfg.default_dwell_bars, (
+                f"USAGE.md dwell_bars for {name} is {cells[1]}, "
+                f"code says {cfg.default_dwell_bars}"
+            )
+            assert float(cells[2]) == cfg.default_hysteresis_delta, (
+                f"USAGE.md hysteresis for {name} is {cells[2]}, "
+                f"code says {cfg.default_hysteresis_delta}"
+            )
+
+
+class TestPcaDocsMatchCode:
+    """ADR-0019/ADR-0005: --pca-variance is a real flag with engine defaults."""
+
+    def test_skill_pca_row_has_cli_flag_and_defaults(self):
+        """SKILL.md documents --pca-variance with the dataclass defaults."""
+        text = _skill()
+        assert "--pca-variance" in text, "SKILL.md must document --pca-variance"
+        assert "constructor-only" not in text.lower(), (
+            "SKILL.md still says PCA is constructor-only; the CLI flag exists"
+        )
+        row = next(
+            (ln for ln in text.splitlines() if ln.startswith("| `--pca-variance` |")),
+            None,
+        )
+        assert row, "SKILL.md argument table must list --pca-variance"
+        assert str(HMMMMessinaConfig.pca_variance) in row, (
+            "SKILL.md --pca-variance row must show the messina default"
+        )
+        assert str(RobustHMMConfig.pca_variance) in row, (
+            "SKILL.md --pca-variance row must show the robust_hmm default"
+        )
+
+    def test_context_does_not_call_pca_opt_in(self):
+        """CONTEXT.md must not describe PCA as opt-in (two engines default on)."""
+        assert "Opt-in per engine" not in _context(), (
+            "CONTEXT.md still calls PCA opt-in; messina/robust_hmm default it on"
+        )
+
+
+class TestFrameworkVersionContract:
+    """README/SKILL output contracts must show the code's framework string."""
+
+    def test_version_matches_result_assembly(self):
+        for name, text in (("README.md", _readme()), ("SKILL.md", _skill())):
+            assert f'"{_FRAMEWORK_VERSION}"' in text, (
+                f'{name} contract must show framework "{_FRAMEWORK_VERSION}"'
+            )
+
+    def test_no_stale_framework_name(self):
+        for name, text in (("README.md", _readme()), ("SKILL.md", _skill())):
+            assert "hmm_regime_detection" not in text, (
+                f"{name} still uses the stale 'hmm_regime_detection' framework name"
+            )
+
+
+# ── Drift guards: contract completeness and flag coverage ───────────────
+
+
+class TestVerdictTimingContract:
+    """Item 4: README/SKILL contracts show the always-present blocks
+    (verdict, timing) with the keys the code actually emits."""
+
+    def test_contracts_include_verdict_and_timing(self):
+        for name, text in (("README.md", _readme()), ("SKILL.md", _skill())):
+            assert '"verdict"' in text, f"{name} contract is missing the verdict block"
+            assert '"timing"' in text, f"{name} contract is missing the timing block"
+
+    def test_timing_uses_total_wall_seconds(self):
+        """timing.total_s was renamed to timing.total_wall_seconds in code."""
+        for name in ("README.md", "SKILL.md", "USAGE.md"):
+            text = (REPO_ROOT / name).read_text()
+            assert '"total_wall_seconds"' in text, (
+                f"{name} must document timing.total_wall_seconds"
+            )
+            assert '"total_s"' not in text, (
+                f"{name} still documents the stale timing key 'total_s'"
+            )
+
+    def test_skill_documents_verdict_fields(self):
+        """SKILL.md must explain verdict.verdict / verdict.confidence."""
+        text = _skill()
+        assert "`verdict.verdict`" in text, "SKILL.md missing verdict.verdict row"
+        assert "`verdict.confidence`" in text, "SKILL.md missing verdict.confidence row"
+
+    def test_readme_walk_forward_bullet_has_total_return(self):
+        text = _readme()
+        bullet = next(
+            (ln for ln in text.splitlines() if ln.startswith("- **Walk-forward backtest**")),
+            None,
+        )
+        assert bullet, "README missing walk-forward bullet"
+        assert "total return" in bullet, (
+            f"README walk-forward bullet omits total return: {bullet}"
+        )
+
+
+class TestUndocumentedFlags:
+    """Item 5: --reverse-classify, --cache-dir and the remaining CLI
+    surface must appear in the user-facing reference docs."""
+
+    def test_reverse_classify_documented_in_skill_and_usage(self):
+        for name, text in (("SKILL.md", _skill()), ("USAGE.md", _usage())):
+            assert "--reverse-classify" in text, (
+                f"{name} does not document --reverse-classify (ADR-0023)"
+            )
+
+    def test_cache_dir_documented_in_skill_and_usage(self):
+        for name, text in (("SKILL.md", _skill()), ("USAGE.md", _usage())):
+            assert "--cache-dir" in text, f"{name} does not document --cache-dir"
+            assert "--eval-cache-dir" in text, (
+                f"{name} does not document the --eval-cache-dir alias"
+            )
+
+    def test_skill_argument_table_covers_remaining_flags(self):
+        """SKILL.md's argument table must cover transitions, cache and eval."""
+        text = _skill()
+        for flag in ("--transitions", "--refresh", "--no-cache", "--eval-statistical"):
+            assert flag in text, f"SKILL.md does not mention {flag}"
+
+    def test_usage_documents_lookahead_warning(self):
+        """--reverse-classify docs must carry the lookahead-bias caveat."""
+        text = _usage()
+        assert "lookahead_bias_warning" in text, (
+            "USAGE.md omits engine_info.lookahead_bias_warning for --reverse-classify"
+        )
+        assert "LOOKAHEAD BIAS" in text, (
+            "USAGE.md omits the terminal lookahead warning for --reverse-classify"
+        )
