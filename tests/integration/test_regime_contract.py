@@ -82,12 +82,22 @@ class TestJSONContract:
             "sharpe",
             "max_drawdown",
             "n_trades",
+            "n_position_changes",
             "win_rate",
             "profit_factor",
             "total_return",
             "sizing_mode",
+            "metrics_reliable",
+            "metrics_caveat",
         }
         assert set(wf.keys()) == expected
+
+    def test_walk_forward_reliability_contract(self, btc_csv):
+        result = run_regime("--csv", btc_csv, "--json", "--engine", "threshold")
+        wf = json.loads(result.stdout)["walk_forward"]
+        assert isinstance(wf["n_position_changes"], int)
+        assert wf["metrics_reliable"] == (wf["n_trades"] >= 10)
+        assert (wf["metrics_caveat"] is not None) == (not wf["metrics_reliable"])
 
     def test_engine_info_keys(self, btc_csv):
         result = run_regime("--csv", btc_csv, "--json", "--engine", "threshold")

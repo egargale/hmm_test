@@ -31,6 +31,18 @@ values and therefore the floors below):
   must be ``>= -1.20``.  This one-line window choice flips messina from fail
   to pass, and the Sharpe convention (rf=0, ddof=1) is what reproduces the
   measured baseline (SPY 0.858, NVDA 1.165, BTC 0.399, KO 0.583, XLE 0.504).
+* **Activity** — ``n_position_changes`` counts bars in the traded window
+  (``t >= min_train``) where the position differs from the previous bar,
+  treating the pre-window position as flat (the first entry counts).
+  ``n_trades`` is not an activity measure: it counts flat-to-flat round trips,
+  so a strategy that flips long/short while invested reports one trade.  Per
+  engine the median across tickers must be ``>= 2`` and every cell ``>= 1``.
+* **Metric reliability** — every cell exposes ``metrics_reliable`` and
+  ``metrics_caveat``; the flag must equal ``n_trades >= 10`` and the caveat
+  must be present exactly when unreliable ([[ADR-0030]]).
+* **State-count visibility** — the report shows each cell's resolved
+  ``n_states`` with an ``md`` marker for a mid-stream degenerate downgrade.
+  Display only; the count itself is not asserted.
 
 The floors are non-regression baselines re-measured on current master (kappa
 -0.0901, worst median delta -1.275 on fshmm — re-measured after model
@@ -75,6 +87,9 @@ FSHMM_TIMEOUT = 300  # seconds; 4/5 fshmm cells exceed the 60 s default
 FORECAST_TOL = 1e-9
 PERSISTENCE_FLOOR = 3.0
 KAPPA_FLOOR = -0.10
+MIN_ACTIVITY_MEDIAN = 2
+MIN_ACTIVITY_PER_CELL = 1
+RELIABLE_TRADE_FLOOR = 10
 # Re-measured worst median delta is -1.275 (fshmm); the headroom absorbs
 # BLAS-threading float jitter in near-degenerate HMM fits across machines.
 BH_DELTA_FLOOR = -1.40
@@ -90,6 +105,8 @@ REQUIRED_SECTIONS = (
     "## F. Number-of-trades grid",
     "## G. Profit-factor grid",
     "## H. Cross-engine agreement",
+    "## K. Position changes (activity)",
+    "## L. Resolved state count",
     "Fleiss' kappa",
 )
 
@@ -322,13 +339,16 @@ def _write_report(panel, buy_and_hold):
         ]
         out(_row(engine, dds + [statistics.median(dds)], "{:8.2f}%"))
 
-    out("\n## F. Number-of-trades grid\n")
+    out("\n## F. Number-of-trades grid (round trips; * = metrics_reliable=false)\n")
     out(header + f"{'total':>9}\n")
     for engine in ENGINES:
-        trades = [
-            cells[(t, engine)]["walk_forward"]["n_trades"] for t in TICKERS
-        ]
-        out(_row(engine, trades + [sum(trades)], "{:9d}"))
+        wfs = [cells[(t, engine)]["walk_forward"] for t in TICKERS]
+        trades = [wf["n_trades"] for wf in wfs]
+        cell_str = "".join(
+            f"{v:8d}{' ' if wf['metrics_reliable'] else '*'}"
+            for v, wf in zip(trades, wfs)
+        )
+        out(f"  {engine:<12}{cell_str}{sum(trades):9d}\n")
 
     out("\n## G. Profit-factor grid (>1 = profitable; 'n/a' = no losing\n")
     out("     trades -> JSON null; median ignores n/a cells)\n")
@@ -387,6 +407,27 @@ def _write_report(panel, buy_and_hold):
         f"  forecast.1_step vs next_state_probabilities: "
         f"max |delta| = {nsp_delta:.3e}\n"
     )
+
+    out("\n## K. Position changes (activity) — bars where the traded position changed\n")
+    out(header + f"{'median':>9}\n")
+    for engine in ENGINES:
+        changes = [
+            cells[(t, engine)]["walk_forward"]["n_position_changes"]
+            for t in TICKERS
+        ]
+        out(_row(engine, changes + [int(statistics.median(changes))], "{:9d}"))
+
+    out("\n## L. Resolved state count per cell (md = mid-stream degenerate downgrade)\n")
+    out(header + "\n")
+    for engine in ENGINES:
+        cell_str = ""
+        for ticker in TICKERS:
+            info = cells[(ticker, engine)]["engine_info"]
+            n_states = info.get("n_states")
+            n_disp = "?" if n_states is None else str(n_states)
+            downgraded = info.get("walk_forward_degenerate_recovery", False)
+            cell_str += f"{n_disp:>7}{'md' if downgraded else '  '}"
+        out(f"  {engine:<12}{cell_str}\n")
     out("=" * 78 + "\n")
 
     REPORT_PATH.write_text("".join(lines))
@@ -437,6 +478,43 @@ def test_fleiss_kappa_floor(panel):
     kappa = fleiss_kappa(_vote_counts(panel))
     assert kappa >= KAPPA_FLOOR, (
         f"Fleiss' kappa {kappa:.6f} below non-regression floor {KAPPA_FLOOR}"
+    )
+
+
+@pytest.mark.parametrize("ticker,engine", CELLS)
+def test_position_change_per_cell(panel, ticker, engine):
+    """A cell that never changes position cannot pass the panel (ADR-0030)."""
+    changes = panel.get(ticker, engine)["walk_forward"]["n_position_changes"]
+    assert changes >= MIN_ACTIVITY_PER_CELL, (
+        f"{ticker}/{engine}: n_position_changes={changes} "
+        f"< {MIN_ACTIVITY_PER_CELL} (frozen engine)"
+    )
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_position_change_median_per_engine(panel, engine):
+    """Per-engine median activity floor; catches collapse on most tickers."""
+    changes = [
+        panel.get(ticker, engine)["walk_forward"]["n_position_changes"]
+        for ticker in TICKERS
+    ]
+    med = statistics.median(changes)
+    assert med >= MIN_ACTIVITY_MEDIAN, (
+        f"{engine}: median n_position_changes {med} < {MIN_ACTIVITY_MEDIAN} "
+        f"across {TICKERS} (collapsed activity)"
+    )
+
+
+@pytest.mark.parametrize("ticker,engine", CELLS)
+def test_metrics_reliability_contract(panel, ticker, engine):
+    """The reliability flag and caveat must agree with the trade count."""
+    wf = panel.get(ticker, engine)["walk_forward"]
+    assert wf["metrics_reliable"] == (wf["n_trades"] >= RELIABLE_TRADE_FLOOR), (
+        f"{ticker}/{engine}: metrics_reliable={wf['metrics_reliable']} "
+        f"with n_trades={wf['n_trades']}"
+    )
+    assert (wf["metrics_caveat"] is not None) == (not wf["metrics_reliable"]), (
+        f"{ticker}/{engine}: caveat/reliability mismatch"
     )
 
 

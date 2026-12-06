@@ -389,10 +389,13 @@ def run(
         "sharpe": _nan_to_none(wf["sharpe"]),
         "max_drawdown": _nan_to_none(wf["max_drawdown"]),
         "n_trades": wf["n_trades"],
+        "n_position_changes": wf["n_position_changes"],
         "win_rate": _nan_to_none(wf["win_rate"]),
         "profit_factor": _nan_to_none(wf["profit_factor"]),
         "total_return": _nan_to_none(wf["total_return"]),
         "sizing_mode": wf["sizing_mode"],
+        "metrics_reliable": wf["metrics_reliable"],
+        "metrics_caveat": wf["metrics_caveat"],
     }
     if profile:
         _phases["walk_forward_backtest"] = float(round(time.monotonic() - t_wfb, 6))

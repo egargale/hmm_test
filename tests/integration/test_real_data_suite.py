@@ -53,8 +53,10 @@ REQUIRED_KEYS = [
     "forecast", "engine_info", "framework", "disclaimer", "verdict",
 ]
 
-WF_REQUIRED_KEYS = {"sharpe", "max_drawdown", "n_trades", "win_rate",
-                    "profit_factor", "total_return", "sizing_mode"}
+WF_REQUIRED_KEYS = {"sharpe", "max_drawdown", "n_trades",
+                    "n_position_changes", "win_rate", "profit_factor",
+                    "total_return", "sizing_mode", "metrics_reliable",
+                    "metrics_caveat"}
 
 VOLATILITY_TIERS = {
     "low": ["XLU", "LQD"],

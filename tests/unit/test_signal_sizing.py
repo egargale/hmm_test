@@ -612,7 +612,7 @@ class TestSizingModeField:
         assert _empty_result()["sizing_mode"] == "binary"
         assert _empty_result("signal")["sizing_mode"] == "signal"
 
-    def test_pipeline_walk_forward_has_seven_keys(self):
+    def test_pipeline_walk_forward_keys(self):
         prices = _make_prices(n=120)
         result = pipeline_run(
             prices, source="test", engine_config=ThresholdConfig(), min_train=50,
@@ -621,10 +621,13 @@ class TestSizingModeField:
             "sharpe",
             "max_drawdown",
             "n_trades",
+            "n_position_changes",
             "win_rate",
             "profit_factor",
             "total_return",
             "sizing_mode",
+            "metrics_reliable",
+            "metrics_caveat",
         }
         assert result.walk_forward["sizing_mode"] == "binary"
 
@@ -661,10 +664,13 @@ class TestSizingModeField:
             "sharpe",
             "max_drawdown",
             "n_trades",
+            "n_position_changes",
             "win_rate",
             "profit_factor",
             "total_return",
             "sizing_mode",
+            "metrics_reliable",
+            "metrics_caveat",
         }
 
 
@@ -705,6 +711,7 @@ class TestBinaryRegression:
             "sharpe",
             "max_drawdown",
             "n_trades",
+            "n_position_changes",
             "win_rate",
             "profit_factor",
             "total_return",

@@ -10,7 +10,8 @@ At each bar *t* from ``min_train`` to end:
      optional ``signal_floor`` that flattens small positions.
 
 Produces trade-level analytics: Sharpe, max drawdown, trade count,
-win rate, profit factor, total return, and the applied ``sizing_mode``.
+win rate, profit factor, total return, the applied ``sizing_mode``, and
+position-change activity plus metric-reliability flags (ADR-0030).
 
 Signal sizing requires per-bar posteriors, so the threshold engine (which has
 no posteriors) is unsupported and raises ``ValueError``.
@@ -33,6 +34,7 @@ from ..backtesting.performance_metrics import calculate_sharpe_ratio
 
 _STATE_MAP = {0: -1, 1: 0, 2: 1}  # bear=short, sideways=flat, bull=long
 _SIZING_MODES = ("binary", "signal")
+_RELIABLE_TRADES = 10
 _SIGNAL_UNSUPPORTED = (
     "signal sizing requires an engine with posterior probabilities "
     "(hmm, messina, robust_hmm, fshmm); the threshold engine is unsupported"
@@ -61,15 +63,44 @@ def _validate_sizing_args(sizing_mode: str, signal_floor: float) -> float:
 
 
 def _empty_result(sizing_mode: str = "binary") -> dict:
+    reliable, caveat = _metrics_reliability(0)
     return {
         "sharpe": float("nan"),
         "max_drawdown": float("nan"),
         "n_trades": 0,
+        "n_position_changes": 0,
         "win_rate": float("nan"),
         "profit_factor": float("nan"),
         "total_return": float("nan"),
         "sizing_mode": sizing_mode,
+        "metrics_reliable": reliable,
+        "metrics_caveat": caveat,
     }
+
+
+def _metrics_reliability(n_trades: int) -> tuple[bool, str | None]:
+    """Whether trade-derived metrics rest on enough round trips."""
+    if n_trades >= _RELIABLE_TRADES:
+        return True, None
+    return False, (
+        f"n_trades={n_trades}; Sharpe, win-rate, and profit-factor "
+        f"are statistically meaningless with < {_RELIABLE_TRADES} "
+        f"independent trades"
+    )
+
+
+def _count_position_changes(positions: np.ndarray, min_train: int) -> int:
+    """Bars where the traded position differs from the previous bar.
+
+    The position before ``min_train`` is flat, so the first entry counts.
+    """
+    window = positions[min_train:]
+    if len(window) == 0:
+        return 0
+    previous = np.empty_like(window)
+    previous[0] = 0
+    previous[1:] = window[:-1]
+    return int(np.count_nonzero(window != previous))
 
 
 def _sized_position(
@@ -280,9 +311,9 @@ def walk_forward_backtest(
     Returns
     -------
     dict
-        ``{sharpe, max_drawdown, n_trades, win_rate, profit_factor,
-        total_return, sizing_mode}`` (plus internal reliability metadata on
-        non-empty results).
+        ``{sharpe, max_drawdown, n_trades, n_position_changes, win_rate,
+        profit_factor, total_return, sizing_mode, metrics_reliable,
+        metrics_caveat}``.
     """
     signal_floor = _validate_sizing_args(sizing_mode, signal_floor)
     if sizing_mode == "signal" and posteriors is None:
@@ -327,22 +358,19 @@ def walk_forward_backtest(
     total_return = float(equity_series.iloc[-1] / equity_series.iloc[0] - 1.0)
 
     n_trades, win_rate, profit_factor = _compute_trade_stats(positions, equity)
+    reliable, caveat = _metrics_reliability(n_trades)
 
     return {
         "sharpe": float(sharpe),
         "max_drawdown": float(max_dd),
         "n_trades": n_trades,
+        "n_position_changes": _count_position_changes(positions, min_train),
         "win_rate": win_rate,
         "profit_factor": profit_factor,
         "total_return": total_return,
         "sizing_mode": sizing_mode,
-        "metrics_reliable": n_trades >= 10,
-        "metrics_caveat": (
-            f"n_trades={n_trades}; Sharpe, win-rate, and profit-factor "
-            f"are statistically meaningless with < 10 independent trades"
-            if n_trades < 10
-            else None
-        ),
+        "metrics_reliable": reliable,
+        "metrics_caveat": caveat,
     }
 
 

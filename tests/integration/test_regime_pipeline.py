@@ -77,9 +77,13 @@ class TestThresholdPipeline:
             "sharpe",
             "max_drawdown",
             "n_trades",
+            "n_position_changes",
             "win_rate",
             "profit_factor",
             "total_return",
+            "sizing_mode",
+            "metrics_reliable",
+            "metrics_caveat",
         }
         for key in expected:
             assert key in result, f"Missing key: {key}"
@@ -215,16 +219,19 @@ class TestPipelineRunInputValidation:
         sd = result.stationary_distribution
         total = sd["bear"] + sd["sideways"] + sd["bull"]
         assert abs(total - 1.0) < 0.01
-        # Walk-forward has 7 keys (six metrics + sizing_mode)
+        # Walk-forward exposes metrics, activity, and reliability (ADR-0030)
         wf = result.walk_forward
         assert set(wf.keys()) == {
             "sharpe",
             "max_drawdown",
             "n_trades",
+            "n_position_changes",
             "win_rate",
             "profit_factor",
             "total_return",
             "sizing_mode",
+            "metrics_reliable",
+            "metrics_caveat",
         }
         assert isinstance(wf["n_trades"], int)
         # Forecast (1-step only, ADR-0025)
@@ -282,7 +289,7 @@ class TestWalkForwardBacktest:
     """Tests for walk_forward_backtest with pre-computed regimes (ADR-0017)."""
 
     def test_regimes_arg_returns_rich_keys(self, btc_csv):
-        """walk_forward_backtest returns 7 keys (six metrics + sizing_mode)."""
+        """walk_forward_backtest exposes metrics, activity, and reliability."""
         prices = load_from_csv(btc_csv)
         returns = prices.pct_change(fill_method=None).dropna()
         regimes = classify_regimes(returns, window=20, threshold=0.05)
@@ -291,9 +298,13 @@ class TestWalkForwardBacktest:
             "sharpe",
             "max_drawdown",
             "n_trades",
+            "n_position_changes",
             "win_rate",
             "profit_factor",
             "total_return",
+            "sizing_mode",
+            "metrics_reliable",
+            "metrics_caveat",
         }
         for key in expected:
             assert key in result, f"Missing key: {key}"
@@ -393,9 +404,13 @@ class TestHmmWalkForward:
             "sharpe",
             "max_drawdown",
             "n_trades",
+            "n_position_changes",
             "win_rate",
             "profit_factor",
             "total_return",
+            "sizing_mode",
+            "metrics_reliable",
+            "metrics_caveat",
         }
         for key in expected:
             assert key in wf_result, f"Missing key: {key}"
@@ -423,9 +438,13 @@ class TestHmmWalkForward:
             "sharpe",
             "max_drawdown",
             "n_trades",
+            "n_position_changes",
             "win_rate",
             "profit_factor",
             "total_return",
+            "sizing_mode",
+            "metrics_reliable",
+            "metrics_caveat",
         }
         for key in expected:
             assert key in wf_result, f"Missing key: {key}"
@@ -441,16 +460,19 @@ class TestPipelineRunEngine:
         result = pipeline_run(prices, source="test", engine_config=ThresholdConfig())
         assert result.engine == "threshold"
         assert result.engine_info["method"] == "threshold"
-        # Walk-forward has 7 keys (six metrics + sizing_mode)
+        # Walk-forward exposes metrics, activity, and reliability (ADR-0030)
         wf = result.walk_forward
         assert set(wf.keys()) == {
             "sharpe",
             "max_drawdown",
             "n_trades",
+            "n_position_changes",
             "win_rate",
             "profit_factor",
             "total_return",
             "sizing_mode",
+            "metrics_reliable",
+            "metrics_caveat",
         }
 
     def test_run_rejects_invalid_engine(self, btc_csv):
