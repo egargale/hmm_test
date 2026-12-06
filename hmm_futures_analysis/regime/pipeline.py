@@ -463,10 +463,16 @@ def run(
         if conformal_result is None and classify_out.posteriors is None:
             # Documented no-op fallback (ADR-0029): warning to stderr
             # (caller-owned IO; the presenter stays stream-free), the
-            # conformal block stays null.
+            # conformal block stays null. Distinguish the two causes.
+            start = max(min_train, getattr(config, "window", 20))
+            if len(returns) - start < 2:
+                cause = f"too few evaluable bars ({len(returns)} - {start} < 2)"
+            else:
+                cause = (
+                    "no score could be derived (no posteriors and no threshold margin)"
+                )
             print(
-                "  [conformal] calibration unavailable: no posterior scores "
-                "and no threshold margin could be derived for this run; "
+                f"  [conformal] calibration unavailable: {cause}; "
                 "the conformal block is left null.",
                 file=sys.stderr,
             )

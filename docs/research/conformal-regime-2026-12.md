@@ -174,6 +174,8 @@ The threshold engine classifies on `m_t = Σ_{i=t−w+1}^{t} r_i` (`markov_chain
 I_bear = (−∞, −θ] ,  I_side = (−θ, θ) ,  I_bull = [θ, ∞)
 ```
 
+> **Erratum (ADR-0029, issue #126)**: this inclusive-interval notation contradicts the strict comparisons in `classify_regimes` (`markov_chain.py`), which classify `m = ±θ` as **sideways**. The code is authoritative: `I_bear = (−∞, −θ)`, `I_side = [−θ, θ]`, `I_bull = (θ, ∞)`. See `docs/adr/0029-conformal-regime-calibration.md` and the equivalence test in `tests/unit/test_conformal.py` (pins score-derived classes ≡ `classify_regimes` on exact boundary hits).
+
 Define a genuine nonconformity score for a candidate next-bar class `y`:
 
 ```
@@ -265,6 +267,8 @@ The argmax union is a one-line safeguard that slightly over-covers (acceptable; 
 ### Threshold-engine handling — raw-margin distance score
 
 For `posteriors is None`, compute `m_t = returns.rolling(window).sum()` from the pipeline's `returns` plus the **public** `ThresholdConfig.window` / `threshold`, and score `S_t(y) = distance(m_t, I_y)` with `I_bear = (−∞, −θ]`, `I_side = (−θ, θ)`, `I_bull = [θ, ∞)`. Sets are contiguous (e.g. `{sideways, bull}`) and non-empty. This reads config, not engine internals, and leaves `threshold.py` / `walk_forward.py` untouched. Fall back to a documented no-op + warning if config-coupling is rejected.
+
+> **Erratum (ADR-0029)**: the interval notation here (`I_bear = (−∞, −θ]`, `I_bull = [θ, ∞)`) is inclusive, but `classify_regimes` uses strict comparisons (`m > θ` bull, `m < −θ` bear), so `m = ±θ` classifies as sideways. The implementation follows the code: `I_bear = (−∞, −θ)`, `I_side = [−θ, θ]`, `I_bull = (θ, ∞)`; ADR-0029 is authoritative on this point.
 
 ### ACI parameters and output block
 

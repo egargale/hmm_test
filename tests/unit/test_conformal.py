@@ -335,6 +335,59 @@ class TestConformalRegimeSetsOutput:
             conformal_regime_sets(regimes, np.zeros((10, 3)))
 
 
+class TestWrapperLabelShiftAlignment:
+    """The wrapper's label shift (``regimes[start+1:]``) is pinned end-to-end.
+
+    A self-aligned regression (``regimes[start:]``) would feed each bar its
+    own argmax class: on this fixture every block field changes (coverage
+    0.8 -> 1.0, alpha_t, score_threshold, prediction_set), so the manual
+    ``run_aci`` reference below fails loudly on either slicing convention.
+    """
+
+    def test_block_matches_manual_run_aci_with_shifted_labels(self):
+        """Wrapper output == run_aci(_lac_scores(p)[start:], regimes[start+1:]).
+
+        Hand-built fixture: n=26 bars, start = max(min_train=20, window=20)
+        = 20. Rows 20..25 are sharp (posterior 0.98 on regimes[t], 0.01
+        elsewhere) with regimes alternating 0,1,0,1,0,1, so the shifted
+        realized label (y_{t+1} = regimes[t+1]) never equals the row's
+        argmax. The first set is argmin-only ({bear}); the shifted label
+        (sideways) misses it -> err[0] = 1, coverage = 1 - 1/5 = 0.8.
+        Self-alignment would score every bar against its own argmax and
+        report coverage 1.0 with singleton sets.
+        """
+        n = 26
+        start = 20  # = max(min_train, window)
+        pattern = [0, 1, 0, 1, 0, 1]
+        regimes = np.zeros(n, dtype=int)
+        regimes[start:] = pattern
+        posteriors = np.full((n, 3), 0.01)
+        for t, c in enumerate(pattern, start=start):
+            posteriors[t, c] = 0.98
+
+        block = conformal_regime_sets(regimes, posteriors, min_train=start)
+
+        # Manual reference: the wrapper's exact internal computation.
+        scores = _lac_scores(posteriors)
+        sets_mask, q_t, alpha_t, err = run_aci(
+            scores[start:], regimes[start + 1 :], alpha_mis=0.1, gamma=0.01
+        )
+
+        assert block is not None
+        assert block["n_calibration_bars"] == len(err) == 5
+        # The shifted label misses the argmin-only first set, then every
+        # later set is the full set (buffer of 0.99 scores -> q = 0.99).
+        np.testing.assert_array_equal(err, [1.0, 0.0, 0.0, 0.0, 0.0])
+        assert block["empirical_coverage"] == round(float(1.0 - err.mean()), 4) == 0.8
+        assert block["alpha_t"] == round(float(alpha_t[-1]), 4)
+        assert block["score_threshold"] == round(float(q_t[-1]), 4) == 0.99
+        assert block["probability_threshold"] == round(1.0 - float(q_t[-1]), 4)
+        assert block["prediction_set"] == ["bear", "sideways", "bull"]
+        # Final set is all three classes: the last row (argmin sideways)
+        # plus bear/bull at the 0.99 threshold.
+        np.testing.assert_array_equal(sets_mask[-1], [True, True, True])
+
+
 # ── Pipeline wiring + presenter/serialization ────────────────────────
 
 
