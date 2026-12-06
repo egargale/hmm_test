@@ -53,6 +53,7 @@ class PipelineResult(NamedTuple):
     disclaimer: str
     verdict: dict
     duration_forecast: dict | None = None
+    conformal: dict | None = None
     regime_transitions: list | None = None
     timing: dict | None = None
 
@@ -150,6 +151,7 @@ def _assemble_result(
     engine_info: dict,
     timing: dict | None,
     duration_forecast_result: dict | None = None,
+    conformal_result: dict | None = None,
     regime_transitions: list | None = None,
 ) -> PipelineResult:
     """Assemble a PipelineResult from its constituent parts.
@@ -199,6 +201,7 @@ def _assemble_result(
         disclaimer=_DISCLAIMER,
         verdict=verdict_out,
         duration_forecast=duration_forecast_result,
+        conformal=conformal_result,
         regime_transitions=regime_transitions,
         timing=timing,
     )

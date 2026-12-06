@@ -10,6 +10,7 @@ feature saliency).
 
 from __future__ import annotations
 
+import sys
 import time
 
 import dataclasses
@@ -300,6 +301,9 @@ def run(
     signal_floor: float = 0.0,
     duration_forecast: bool = False,
     duration_model: str = "weibull",
+    conformal: bool = False,
+    conformal_coverage: float = 0.9,
+    conformal_gamma: float = 0.01,
     profile: bool = True,
 ) -> dict:
     """Run the full regime-detection pipeline and return a JSON-compatible dict.
@@ -438,6 +442,35 @@ def run(
             classify_out.regimes, model=duration_model, prices=prices
         )
 
+    # --- Conformal regime calibration (compute before result assembly) ---
+    # Post-processing on ClassifyOutput + public ThresholdConfig fields only
+    # (ADR-0003); opt-in pattern mirrors duration_forecast (ADR-0015).
+    conformal_result: dict | None = None
+    if conformal:
+        from .conformal import conformal_regime_sets
+
+        conformal_result = conformal_regime_sets(
+            classify_out.regimes,
+            classify_out.posteriors,
+            returns=returns,
+            engine_name=engine_name,
+            window=getattr(config, "window", 20),
+            threshold=getattr(config, "threshold", 0.05),
+            min_train=min_train,
+            coverage=conformal_coverage,
+            gamma=conformal_gamma,
+        )
+        if conformal_result is None and classify_out.posteriors is None:
+            # Documented no-op fallback (ADR-0029): warning to stderr
+            # (caller-owned IO; the presenter stays stream-free), the
+            # conformal block stays null.
+            print(
+                "  [conformal] calibration unavailable: no posterior scores "
+                "and no threshold margin could be derived for this run; "
+                "the conformal block is left null.",
+                file=sys.stderr,
+            )
+
     # --- Regime transitions (always computed, issue #63) ---
     transitions = [
         ev._asdict() for ev in extract_transitions(classify_out.regimes, prices.index)
@@ -477,5 +510,6 @@ def run(
         engine_info=engine_info,
         timing=timing,
         duration_forecast_result=df_result,
+        conformal_result=conformal_result,
         regime_transitions=transitions,
     )

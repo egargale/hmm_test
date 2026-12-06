@@ -158,6 +158,21 @@ def format_pipeline(
         else:
             lines.append("  (insufficient historical spells for fitting)")
 
+    if sr.conformal is not None:
+        cf = sr.conformal
+        header("CONFORMAL PREDICTION SET (ACI)")
+        set_names = ", ".join(name.upper() for name in cf["prediction_set"])
+        lines.append(f"  Next-bar set   : {set_names}")
+        cov_pct = cf["empirical_coverage"] * 100
+        tgt_pct = cf["target_coverage"] * 100
+        lines.append(f"  Coverage (emp) : {cov_pct:.1f}%  (target {tgt_pct:.1f}%)")
+        lines.append(f"  Mean set size  : {cf['mean_set_size']:.2f}")
+        lines.append(
+            f"  Score thresh   : {cf['score_threshold']:.4f}"
+            f"   (α_t = {cf['alpha_t']:.4f})"
+        )
+        lines.append("  (coverage is measured against the engine's own next-bar label)")
+
     # --- Regime transitions (issue #63) ---
     if transitions_limit is not None and sr.regime_transitions:
         header("REGIME TRANSITIONS")
@@ -359,7 +374,6 @@ def _format_eval_table(results: list[dict[str, Any]]) -> str:
     return "\n".join(lines)
 
 
-
 def _format_statistical_table(results: list[dict[str, Any]]) -> str:
     """Format results as the statistical report (issue #114, Slice 3).
 
@@ -421,9 +435,7 @@ def _format_statistical_table(results: list[dict[str, Any]]) -> str:
         [
             ticker,
             *[
-                str(votes[(ticker, engine)])
-                if (ticker, engine) in votes
-                else "N/A"
+                str(votes[(ticker, engine)]) if (ticker, engine) in votes else "N/A"
                 for engine in engine_order
             ],
             majority(ticker),
