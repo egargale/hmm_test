@@ -2,15 +2,21 @@
 
 Five host-level Paseo agent profiles cover the canonical roles used by this repo's skills. The committed source of truth is [`paseo-profiles.json`](paseo-profiles.json).
 
-| Profile                | Mode   | Use when                                                                                             |
-| ---------------------- | ------ | ---------------------------------------------------------------------------------------------------- |
-| Planner                | plan   | Planning an implementation before coding: architecture, root-cause investigation, comparing approaches |
-| Implementer            | auto   | Implementing a fully-specified (`ready-for-agent`) task: code, tests, pytest + ruff                    |
-| Independent Reviewer   | plan   | Reviewing a diff you did not write: correctness, missing tests, unnecessary complexity                 |
-| Designer               | plan   | Designing API/CLI/architecture surface or UI/UX: options, trade-offs, recommendation                   |
-| Researcher             | auto   | Running technology scans and literature surveys; writes findings to `docs/research/`                   |
+Each role is matched to the provider whose strengths fit the job, not to a single default agent:
 
-All five use provider `codebuddy-code` with model `custom-local:alibaba/qwen3.8-max`. Read-only roles (Planner, Independent Reviewer, Designer) use the `plan` mode so they never edit files.
+| Profile              | Provider         | Model                      | Mode | Use when                                                                                             |
+| -------------------- | ---------------- | -------------------------- | ---- | ------------------------------------------------------------------------------------------------------ |
+| Planner              | codebuddy-code   | qwen3.8-max (gateway)      | plan | Planning an implementation before coding: architecture, root-cause investigation, comparing approaches    |
+| Implementer          | pi               | deepseek/deepseek-v4-pro   | —    | Implementing a fully-specified (`ready-for-agent`) task: code, tests, pytest + ruff                       |
+| Independent Reviewer | codebuddy-code   | qwen3.8-max (gateway)      | plan | Reviewing a diff you did not write: correctness, missing tests, unnecessary complexity                    |
+| Designer             | codebuddy-code   | qwen3.8-max (gateway)      | plan | Designing API/CLI/architecture surface or UI/UX: options, trade-offs, recommendation                      |
+| Researcher           | codebuddy-code   | deepseek-v4.1-flash        | auto | Running technology scans and literature surveys; writes findings to `docs/research/`                      |
+
+Rationale:
+
+- **Read-only roles** (Planner, Independent Reviewer, Designer) run on Codebuddy Code with the `plan` mode so they can never edit files, and use the strong `qwen3.8-max` model for reasoning-heavy analysis.
+- **Implementer** runs on **Pi**, a minimal coding agent whose execution is token-saving — no built-in tool overhead — paired with DeepSeek V4 Pro for implementation quality. Pi exposes no modes, so the profile has no `modeId`; the system prompt keeps it grounded in the repo and shell-based verification.
+- **Researcher** runs on **Codebuddy Code** to leverage its built-in deep-research command and web search/fetch tools, on the fast and cheap `deepseek-v4.1-flash` model (x0.00 credits).
 
 ## Applying the profiles
 

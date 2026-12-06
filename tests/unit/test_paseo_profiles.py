@@ -19,6 +19,17 @@ EXPECTED_NAMES = {
 }
 READ_ONLY_NAMES = {"Planner", "Independent Reviewer", "Designer"}
 
+# Each role maps to the provider whose built-in tooling best fits the job:
+# Codebuddy Code for read-only reasoning and research (built-in deep-research /
+# web tools), Pi for token-efficient implementation. See paseo-profiles.md.
+EXPECTED_PROVIDERS = {
+    "Planner": "codebuddy-code",
+    "Independent Reviewer": "codebuddy-code",
+    "Designer": "codebuddy-code",
+    "Researcher": "codebuddy-code",
+    "Implementer": "pi",
+}
+
 
 def load_profiles():
     with MANIFEST.open(encoding="utf-8") as f:
@@ -38,9 +49,9 @@ def test_required_fields_non_empty():
             )
 
 
-def test_provider_is_codebuddy_code():
+def test_provider_matches_role():
     for p in load_profiles():
-        assert p["provider"] == "codebuddy-code", p["name"]
+        assert p["provider"] == EXPECTED_PROVIDERS[p["name"]], p["name"]
 
 
 def test_read_only_roles_use_plan_mode():
