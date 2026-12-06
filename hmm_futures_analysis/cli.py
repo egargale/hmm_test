@@ -120,6 +120,36 @@ def _parse_signal_floor(value: str) -> float:
     return fv
 
 
+def _parse_conformal_alpha(value: str) -> float:
+    """Parse --conformal-alpha: a float in (0, 1) (target COVERAGE)."""
+    try:
+        fv = float(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(
+            f"--conformal-alpha must be a number in (0, 1), got {value!r}"
+        )
+    if not 0.0 < fv < 1.0:
+        raise argparse.ArgumentTypeError(
+            f"--conformal-alpha must be in (0, 1), got {value!r}"
+        )
+    return fv
+
+
+def _parse_conformal_gamma(value: str) -> float:
+    """Parse --conformal-gamma: a float in (0, 1]."""
+    try:
+        fv = float(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(
+            f"--conformal-gamma must be a number in (0, 1], got {value!r}"
+        )
+    if not 0.0 < fv <= 1.0:
+        raise argparse.ArgumentTypeError(
+            f"--conformal-gamma must be in (0, 1], got {value!r}"
+        )
+    return fv
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description="Detect market regimes (Bull/Bear/Sideways) using Markov analysis.",
@@ -298,6 +328,34 @@ def main() -> None:
         help="Survival model for duration forecasting: weibull (default) or cox (requires lifelines).",
     )
     parser.add_argument(
+        "--conformal",
+        action="store_true",
+        default=False,
+        help=(
+            "Enable conformal regime calibration (ACI): distribution-free "
+            "next-bar prediction sets with measured coverage (default: disabled)."
+        ),
+    )
+    parser.add_argument(
+        "--conformal-alpha",
+        type=_parse_conformal_alpha,
+        default=0.9,
+        help=(
+            "Target COVERAGE for --conformal prediction sets, in (0, 1). "
+            "Note: ACI's internal alpha is the miscoverage rate 1 - coverage; "
+            "both appear in the JSON output (default: 0.9)."
+        ),
+    )
+    parser.add_argument(
+        "--conformal-gamma",
+        type=_parse_conformal_gamma,
+        default=0.01,
+        help=(
+            "ACI adaptation step size gamma, in (0, 1]. Larger adapts faster "
+            "but oscillates; 0.005-0.02 is the recommended range (default: 0.01)."
+        ),
+    )
+    parser.add_argument(
         "--transitions",
         type=int,
         default=None,
@@ -343,6 +401,16 @@ def main() -> None:
     sizing_mode = "signal" if args.signal_sizing else "binary"
     signal_floor = args.signal_floor if args.signal_floor is not None else 0.0
 
+    # --- Conformal validation (single-run mode only) ---
+    if eval_mode and (
+        args.conformal or args.conformal_alpha != 0.9 or args.conformal_gamma != 0.01
+    ):
+        parser.error("conformal calibration is not supported in eval mode")
+    if args.conformal_alpha != 0.9 and not args.conformal:
+        parser.error("--conformal-alpha requires --conformal")
+    if args.conformal_gamma != 0.01 and not args.conformal:
+        parser.error("--conformal-gamma requires --conformal")
+
     # --- Eval mode ---
     if eval_mode:
         eval_inputs = [
@@ -355,9 +423,7 @@ def main() -> None:
             if val is not None
         ]
         if len(eval_inputs) > 1:
-            parser.error(
-                f"{', '.join(eval_inputs)} are mutually exclusive — pick one"
-            )
+            parser.error(f"{', '.join(eval_inputs)} are mutually exclusive — pick one")
 
         # Parse engine filter
         engines = EVAL_ALL_ENGINES
@@ -452,13 +518,25 @@ def main() -> None:
             signal_floor=signal_floor,
             duration_forecast=args.duration_forecast,
             duration_model=args.duration_model,
+            conformal=args.conformal,
+            conformal_coverage=args.conformal_alpha,
+            conformal_gamma=args.conformal_gamma,
         )
 
         if args.json:
-            json.dump(serialize_pipeline(output, transitions_limit=args.transitions), sys.stdout, indent=2, allow_nan=False)
+            json.dump(
+                serialize_pipeline(output, transitions_limit=args.transitions),
+                sys.stdout,
+                indent=2,
+                allow_nan=False,
+            )
             sys.stdout.write("\n")
         else:
-            print(format_pipeline(output, transitions_limit=args.transitions), file=sys.stderr, end="")
+            print(
+                format_pipeline(output, transitions_limit=args.transitions),
+                file=sys.stderr,
+                end="",
+            )
 
         # Write saliency weights CSV if requested
         if args.saliency_output and args.engine == "fshmm":
