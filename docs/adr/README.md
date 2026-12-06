@@ -38,6 +38,7 @@ ADRs use a flat, sequential 4-digit numbering scheme (`0001-`, `0002-`, …).
 | 0028 | `0028-statistical-eval-cli-surface.md` | Statistical eval CLI surface (`--eval-statistical`) and report contract |
 | 0029 | `0029-conformal-regime-calibration.md` | Conformal regime calibration — ACI prediction sets for next-bar regime (issue #126) |
 | 0030 | `0030-harness-activity-and-metric-reliability.md` | Harness activity and metric reliability: trades are not activity (issue #124) |
+| 0031 | `0031-path-agreement-metric.md` | Path agreement replaces the end-state agreement metric (issue #127) |
 
 ## Rules for contributors
 

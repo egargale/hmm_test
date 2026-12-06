@@ -21,8 +21,13 @@ values and therefore the floors below):
   that value across the five tickers must be strictly ``> 3``.  Do NOT use the
   median of raw run lengths: that makes threshold exactly 3.0 on this panel
   and fails the strict comparison.
-* **Fleiss' kappa** — 5 subjects (tickers) x 5 raters (engines) x 3 categories
-  (Bear/Sideways/Bull) over the ``current_regime`` votes; floor ``>= -0.10``.
+* **Fleiss' kappa** — path agreement (issue #127, [[ADR-0031]]): one
+  subject per bar of
+  one ticker's traded window ``t >= min_train``, 5 raters (engines) x 3
+  categories (Bear/Sideways/Bull), pooled over the five tickers; floor
+  ``>= -0.05``.  Per-ticker kappas are diagnostic only.  The single
+  final-bar vote per ticker is the superseded end-state agreement
+  (GLOSSARY.md).
 * **Buy-and-hold delta-Sharpe** — the B&H baseline is computed on the engine's
   own window, not on the full CSV: close prices ``prices[252:]`` (drop the
   first ``min_train=252`` bars), returns ``numpy.diff(px) / px[:-1]``,
@@ -45,7 +50,9 @@ values and therefore the floors below):
   to two states.  Display only; the count itself is not asserted.
 
 The floors are non-regression baselines re-measured on current master (kappa
--0.0901, worst median delta -1.275 on fshmm — re-measured after model
+-0.0329 on the pooled per-bar path basis after issue #127 — the floor was
+re-baselined from the end-state value -0.10 per [[ADR-0027]] rule 2;
+worst median delta -1.275 on fshmm — re-measured after model
 selection became lookahead-free and degenerate downgrades started reaching
 the actual fits; the other engines' medians improved), not quality targets;
 their deviation from the originally proposed 0.0 / -1.0 floors is disclosed
@@ -73,6 +80,12 @@ import pytest
 from hmm_futures_analysis.data_processing.csv_auto_detect import load_from_csv
 from hmm_futures_analysis.eval import buy_and_hold_stats as _buy_and_hold_stats
 from hmm_futures_analysis.eval import fleiss_components as _fleiss_components
+from hmm_futures_analysis.eval import (
+    per_bar_vote_counts as _per_bar_vote_counts,
+)
+from hmm_futures_analysis.eval import (
+    reconstruct_regime_series as _reconstruct_regime_series,
+)
 from tests.conftest import ROOT, run_regime
 
 pytestmark = [pytest.mark.slow, pytest.mark.statistical]
@@ -86,7 +99,9 @@ MIN_TRAIN = 252  # --min-train default: the engine's warm-up window
 FSHMM_TIMEOUT = 300  # seconds; 4/5 fshmm cells exceed the 60 s default
 FORECAST_TOL = 1e-9
 PERSISTENCE_FLOOR = 3.0
-KAPPA_FLOOR = -0.10
+# Path agreement (pooled per-bar Fleiss' kappa, issue #127).  Floor
+# re-baselined per ADR-0027 rule 2: measured -0.032864, margin +0.017136.
+KAPPA_FLOOR = -0.05
 MIN_ACTIVITY_MEDIAN = 2
 MIN_ACTIVITY_PER_CELL = 1
 RELIABLE_TRADE_FLOOR = 10
@@ -104,7 +119,7 @@ REQUIRED_SECTIONS = (
     "## E. Max-drawdown grid",
     "## F. Number-of-trades grid",
     "## G. Profit-factor grid",
-    "## H. Cross-engine agreement",
+    "## H. Path agreement",
     "## K. Position changes (activity)",
     "## L. State count per cell",
     "Fleiss' kappa",
@@ -131,9 +146,10 @@ def fleiss_kappa(counts_matrix):
 
     Interpretation (Landis & Koch 1977): < 0 poor, 0.00-0.20 slight,
     0.21-0.40 fair, 0.41-0.60 moderate, 0.61-0.80 substantial, 0.81-1.00
-    almost perfect.  This 5x5 panel measures kappa around -0.05 (the
-    poor/slight boundary); the asserted floor is -0.10 — a non-regression
-    guard, not a quality target.
+    almost perfect.  Subjects are traded-window bars pooled over the five
+    tickers (issue #127), not end states: the fresh panel measures kappa
+    around -0.033 (the poor/slight boundary); the asserted floor is -0.05
+    — a non-regression guard, not a quality target.
     """
     return _fleiss_components(counts_matrix)[2]
 
@@ -227,16 +243,30 @@ def panel(ticker_csvs):
 # --------------------------------------------------------------------------
 
 
-def _vote_counts(panel):
-    """5x3 (bear/sideways/bull) vote-count matrix over engine raters."""
-    rows = []
+def _bar_series(panel, ticker, engine):
+    """Full per-bar regime-name series for one (ticker, engine) cell."""
+    data = panel.get(ticker, engine)
+    return _reconstruct_regime_series(
+        data["regime_transitions"],
+        current_regime=data["current_regime"]["name"],
+        regime_counts=data["regime_counts"],
+    )
+
+
+def _ticker_bar_counts(panel, ticker):
+    """Per-bar 5x3 vote-count rows for one ticker over the traded window."""
+    return _per_bar_vote_counts(
+        {engine: _bar_series(panel, ticker, engine) for engine in ENGINES},
+        min_train=MIN_TRAIN,
+    )
+
+
+def _pooled_bar_counts(panel):
+    """Per-bar 5x3 vote-count rows pooled over all tickers (bar-subjects)."""
+    pooled = []
     for ticker in TICKERS:
-        counts = [0, 0, 0]
-        for engine in ENGINES:
-            name = panel.get(ticker, engine)["current_regime"]["name"]
-            counts[CATEGORIES.index(name)] += 1
-        rows.append(counts)
-    return rows
+        pooled.extend(_ticker_bar_counts(panel, ticker))
+    return pooled
 
 
 def _mean_spell(data):
@@ -368,14 +398,19 @@ def _write_report(panel, buy_and_hold):
         note = f"  ({nulls} nulls)" if nulls else ""
         out(f"  {engine:<12}{cells_str}{med_str}{note}\n")
 
-    out("\n## H. Cross-engine agreement (current regime) — Fleiss' kappa\n")
-    counts = _vote_counts(panel)
-    out("  ticker  [bear, sideways, bull] votes over 5 engines\n")
-    for ticker, row in zip(TICKERS, counts):
-        out(f"  {ticker:<8}{row}\n")
-    p_bar, p_e, kappa = _fleiss_components(counts)
-    out(f"\n  P_bar={p_bar:.6f}  P_e={p_e:.6f}\n")
-    out(f"  Fleiss' kappa = {kappa:.6f}  (floor >= {KAPPA_FLOOR})\n")
+    out("\n## H. Path agreement (pooled per-bar Fleiss' kappa over the\n")
+    out(f"     traded window t >= {MIN_TRAIN}; per-ticker kappas are\n")
+    out("     diagnostic only — the floor applies to the pooled value)\n")
+    out("  ticker  bar-subjects     P_bar       P_e      kappa\n")
+    pooled = []
+    for ticker in TICKERS:
+        rows = _ticker_bar_counts(panel, ticker)
+        pooled.extend(rows)
+        p_bar, p_e, kappa = _fleiss_components(rows)
+        out(f"  {ticker:<8}{len(rows):12d}{p_bar:11.6f}{p_e:9.6f} {kappa:+9.6f}\n")
+    p_bar, p_e, kappa = _fleiss_components(pooled)
+    out(f"\n  pooled  {len(pooled):12d}{p_bar:11.6f}{p_e:9.6f} {kappa:+9.6f}\n")
+    out(f"\n  Fleiss' kappa = {kappa:.6f}  (floor >= {KAPPA_FLOOR})\n")
 
     out("\n## I. Empirical persistence (mean spell length in bars,\n")
     out("     n_bars / (n_transitions + 1))\n")
@@ -474,10 +509,11 @@ def test_persistence_median_per_engine(panel, engine):
 
 
 def test_fleiss_kappa_floor(panel):
-    """Cross-engine agreement on current_regime: Fleiss' kappa >= -0.10."""
-    kappa = fleiss_kappa(_vote_counts(panel))
+    """Path agreement: pooled per-bar Fleiss' kappa >= -0.05 (issue #127)."""
+    kappa = fleiss_kappa(_pooled_bar_counts(panel))
     assert kappa >= KAPPA_FLOOR, (
-        f"Fleiss' kappa {kappa:.6f} below non-regression floor {KAPPA_FLOOR}"
+        f"pooled per-bar Fleiss' kappa {kappa:.6f} below non-regression "
+        f"floor {KAPPA_FLOOR}"
     )
 
 

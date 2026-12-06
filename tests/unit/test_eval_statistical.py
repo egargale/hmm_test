@@ -2,9 +2,10 @@
 
 Regression tests for the missing statistical evaluation surface:
 ``run_eval_statistical`` must exist in the eval module, return the same dict
-shape as ``run_eval_tickers`` plus ``fleiss_kappa`` (panel scalar) and
-``bnh_delta`` per row, and the shared metric implementations must reproduce
-the Slice 2 harness values pinned in runs/statistical_report.txt (ADR-0027).
+shape as ``run_eval_tickers`` plus ``fleiss_kappa`` (panel scalar, pooled
+per-bar path agreement since issue #127) and ``bnh_delta`` per row, and
+the shared metric implementations must reproduce the hand-pinned values
+(ADR-0027).
 
 Offline: load_prices / pipeline_run are mocked; committed test_data/ CSVs are
 used only as name-resolution fixtures.
@@ -32,12 +33,43 @@ from hmm_futures_analysis.eval import (
 _REGIME_INDEX = {"bear": 0, "sideways": 1, "bull": 2}
 
 
-def _fake_result(source: str, engine: str, regime: str, sharpe: float = 1.0):
-    """Minimal pipeline result accepted by eval._extract_summary."""
+def _fake_result(
+    source: str,
+    engine: str,
+    regime: str,
+    sharpe: float = 1.0,
+    series: list | None = None,
+    n_bars: int = 4,
+):
+    """Minimal pipeline result accepted by eval._extract_summary.
+
+    ``series`` is the per-bar regime-name path (default: a constant
+    series at ``regime`` for ``n_bars`` bars).  The transition events and
+    regime counts are derived from it so the pooled per-bar path-
+    agreement metric (issue #127) reconstructs the path exactly as it
+    does from real pipeline output.
+    """
+    if series is None:
+        series = [regime] * n_bars
+    transitions = [
+        {
+            "date": f"2024-01-{i:02d}",
+            "from_regime": series[i - 1],
+            "to_regime": series[i],
+            "bar_index": i,
+        }
+        for i in range(1, len(series))
+        if series[i] != series[i - 1]
+    ]
+    counts = {name: 0 for name in _REGIME_INDEX}
+    for name in series:
+        counts[name] += 1
     return SimpleNamespace(
         source=source,
         engine=engine,
-        current_regime={"name": regime, "index": _REGIME_INDEX[regime]},
+        current_regime={"name": series[-1], "index": _REGIME_INDEX[series[-1]]},
+        regime_transitions=transitions,
+        regime_counts=counts,
         signal=0.0,
         walk_forward={
             "sharpe": sharpe,
@@ -56,10 +88,12 @@ def _quiet_tqdm():
     )
 
 
-def _run_with_mocks(regimes, tickers, engines, prices=None, **kwargs):
+def _run_with_mocks(regimes, tickers, engines, prices=None, series=None, **kwargs):
     """run_eval_statistical with mocked data loading and pipeline.
 
-    ``regimes`` maps (ticker, engine) -> regime name.
+    ``regimes`` maps (ticker, engine) -> regime name; ``series``
+    optionally maps (ticker, engine) -> the full per-bar regime-name
+    path (issue #127).
     """
     if prices is None:
         prices = pd.Series(
@@ -69,11 +103,18 @@ def _run_with_mocks(regimes, tickers, engines, prices=None, **kwargs):
     config_to_engine = {
         type(_make_config(name)).__name__: name for name in engines
     }
+    series_map = series or {}
 
     def _pipeline(**kw):
         engine = config_to_engine[type(kw["engine_config"]).__name__]
         regime = regimes[(kw["source"], engine)]
-        return _fake_result(kw["source"], engine, regime)
+        return _fake_result(
+            kw["source"],
+            engine,
+            regime,
+            series=series_map.get((kw["source"], engine)),
+            n_bars=len(prices),
+        )
 
     with (
         patch(
@@ -96,10 +137,12 @@ class TestFleissKappa:
     """Shared implementation matches the Slice 2 harness contract."""
 
     def test_kappa_matches_committed_report_values(self):
-        """Vote matrix of runs/statistical_report.txt:87-91.
+        """Hard pin on the fleiss_components math (issue #127).
 
-        The committed report pins P_bar = 0.340000, P_e = 0.372800 and
-        kappa = -0.052296 (runs/statistical_report.txt:93-94).
+        Fixed example matrix (5 votes per subject over 3 categories);
+        P_bar = 0.340000, P_e = 0.372800, kappa = -0.052296.  The panel
+        builds its per-bar pooled matrix on the path-agreement basis
+        (tests/integration/test_statistical_evaluation.py, issue #127).
         """
         counts = [
             [3, 1, 1],  # SPY:  bear x3, sideways, bull
@@ -214,7 +257,8 @@ class TestRunEvalStatistical:
             min_train=2,
         )
         kappas = {r["fleiss_kappa"] for r in results}
-        # votes [[1,1,0],[0,0,2]] -> kappa 0.2, identical on every row
+        # per-bar votes [[1,1,0],[0,0,2]] repeated over the traded bars
+        # -> kappa 0.2, identical on every row
         assert len(kappas) == 1
         assert list(kappas)[0] == pytest.approx(0.2)
 
@@ -308,6 +352,47 @@ class TestRunEvalStatistical:
         assert kwargs["no_cache"] is False
 
 
+class TestPathAgreementBasis:
+    """Issue #127: the panel agreement metric is pooled per-bar path
+    agreement, not a single final-bar vote per ticker."""
+
+    def test_pooled_per_bar_kappa_replaces_final_bar_vote(self):
+        """Per-bar kappa 1/3 where the end-state vote basis gives -1.0.
+
+        Both tickers show two engines that agree bar-by-bar except on the
+        very last bar (one flips).  The path pool (12 bar-votes, 4
+        unanimous) gives P_bar=2/3, P_e=1/2 -> kappa=1/3.  The superseded
+        end-state basis — one vote pair per ticker, both split
+        [1, 0, 1] — gives P_bar=0, P_e=1/2 -> kappa=-1.0, which is what
+        ``run_eval_statistical`` returned before issue #127.  This test
+        fails on that basis and pins the fix.
+        """
+        series = {
+            ("AAA", "threshold"): ["bear", "bear", "bear", "bull"],
+            ("AAA", "messina"): ["bear", "bear", "bear", "bear"],
+            ("BBB", "threshold"): ["bull", "bull", "bull", "bull"],
+            ("BBB", "messina"): ["bull", "bull", "bull", "bear"],
+        }
+        regimes = {key: path[-1] for key, path in series.items()}
+        prices = pd.Series(
+            np.linspace(100.0, 104.0, 4),
+            index=pd.date_range("2024-01-01", periods=4, freq="B"),
+        )
+        results, _ = _run_with_mocks(
+            regimes,
+            tickers=("AAA", "BBB"),
+            engines=("threshold", "messina"),
+            prices=prices,
+            series=series,
+            min_train=1,
+        )
+        kappa = results[0]["fleiss_kappa"]
+        assert kappa == pytest.approx(1 / 3)
+        assert kappa != pytest.approx(-1.0), (
+            "kappa is still computed from one final-bar vote per ticker"
+        )
+
+
 class TestEdgeCaseGuards:
     """Short or flat price data must not crash the panel (audit finding 6)."""
 
@@ -345,7 +430,8 @@ class TestEdgeCaseGuards:
             patch(
                 "hmm_futures_analysis.eval.pipeline_run",
                 side_effect=lambda **kw: _fake_result(
-                    kw["source"], "threshold", "bull", sharpe=None
+                    kw["source"], "threshold", "bull", sharpe=None,
+                    n_bars=len(prices),
                 ),
             ),
             _quiet_tqdm(),
@@ -376,7 +462,8 @@ class TestPipelineInvocationContract:
 
     ``run_eval_statistical`` calls ``pipeline_run`` with the CLI
     single-run filter defaults (``dwell_bars="auto"``,
-    ``hysteresis_delta="auto"``) so its rows, votes and ``bnh_delta``
+    ``hysteresis_delta="auto"``) so its rows, regime paths and
+    ``bnh_delta``
     match the Slice 2 harness cells (which run the CLI single-run path).
     """
 
@@ -393,7 +480,7 @@ class TestPipelineInvocationContract:
             patch(
                 "hmm_futures_analysis.eval.pipeline_run",
                 side_effect=lambda **kw: _fake_result(
-                    kw["source"], "threshold", "bull"
+                    kw["source"], "threshold", "bull", n_bars=len(prices)
                 ),
             ) as mock_pipeline,
             _quiet_tqdm(),

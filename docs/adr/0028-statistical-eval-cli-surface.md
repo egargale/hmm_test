@@ -127,3 +127,15 @@ terms:
 - [[ADR-0011]] — engine dispatch consolidation (the seam where
   `current_probs` and `signal` are produced).
 - [[ADR-0004]] — CSV/ticker data loading seam.
+
+## Amendment: `fleiss_kappa` is path agreement (issue #127)
+
+**Date**: 2026-12-06
+
+Per [[ADR-0031]] the `fleiss_kappa` row scalar is **path agreement** —
+pooled per-bar Fleiss' kappa over the traded window `t >= min_train` —
+not a single final-bar vote per ticker. Contract-preserving: the field
+name, its panel-wide identical value on every row, and the
+`null`/`None`-when-undefined contract are unchanged. The table label is
+now `Path agreement (pooled per-bar Fleiss' kappa)`, and the final-bar
+regime grid / `majority` column are labelled descriptive only.

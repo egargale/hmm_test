@@ -80,3 +80,21 @@ report §F are therefore **correct by construction** and should not be
 interpreted as strategy performance metrics. They reflect the model's
 inability to find a third regime, not a trading strategy that makes one
 trade.
+
+## Amendment: agreement basis is path agreement (issue #127)
+
+**Date**: 2026-12-06
+
+The Fleiss' kappa metric of rules 1 and 2 changed basis with
+[[ADR-0031]]: the single final-bar `current_regime` vote per ticker
+(end-state agreement) is replaced by pooled per-bar **path agreement**
+over the traded window `t >= min_train` (bar-subjects, engines as raters).
+Per rule 2 the floor is re-baselined: the end-state floor `-0.10`
+(measured -0.0523 on the Slice 2 panel) does not transfer to the new
+statistic, whose fresh-panel measurement is **-0.032864** (margin
++0.017136), so the floor is now `>= -0.05`. The B&H delta floor is
+unchanged (worst median -1.275 on fshmm). Per-ticker kappas on the new
+basis are diagnostic only (no floor): SPY -0.127855, NVDA +0.005227, BTC
+-0.031836, KO -0.148423, XLE -0.055704. Pooled per-bar votes within one
+ticker are serially correlated — the floors remain non-regression
+baselines, not significance tests.

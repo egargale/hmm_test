@@ -93,7 +93,7 @@ The Messina, HMM, robust_hmm, and fshmm engines require OHLCV data and automatic
 | `--transitions` | int | — | Show the N most recent regime transitions in terminal output (0 = all). JSON output always includes `regime_transitions`. |
 | `--reverse-classify` | flag | off | Reverse the walk-forward classify direction (backward-expanding) so degeneration hits old bars instead of recent ones (ADR-0023). Adds `engine_info.reverse_classify`, `lookahead_bias_warning`, and `lookahead_bias_caveat` plus a terminal warning — the backtest then contains lookahead bias, so treat it as display-only, never for backtest-driven decisions. |
 | `--cache-dir` | path | `~/.cache/hmm-regime/tickers/` | Directory for cached yfinance ticker CSVs. Files older than 24h are re-downloaded. `--refresh` forces a re-download; `--no-cache` bypasses the cache entirely. |
-| `--eval-tickers`, `--eval-csv`, `--eval-statistical`, `--eval-engines` | str | — | Batch eval modes: run engines across tickers/CSVs, optionally filtered by engine; `--eval-statistical` prints the cross-engine agreement + buy-and-hold delta report (ADR-0027/0028). `--eval-cache-dir` saves downloads to CSV. See USAGE.md. |
+| `--eval-tickers`, `--eval-csv`, `--eval-statistical`, `--eval-engines` | str | — | Batch eval modes: run engines across tickers/CSVs, optionally filtered by engine; `--eval-statistical` prints the path agreement + buy-and-hold delta report (ADR-0027/0028/0031). `--eval-cache-dir` saves downloads to CSV. See USAGE.md. |
 
 ## State Interpretation
 
