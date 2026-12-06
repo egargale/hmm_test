@@ -11,6 +11,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = REPO_ROOT / "docs" / "agents" / "paseo-profiles.json"
 
 EXPECTED_NAMES = {
+    "Orchestrator",
     "Planner",
     "Implementer",
     "Independent Reviewer",
@@ -20,9 +21,11 @@ EXPECTED_NAMES = {
 READ_ONLY_NAMES = {"Planner", "Independent Reviewer", "Designer"}
 
 # Each role maps to the provider whose built-in tooling best fits the job:
-# Codebuddy Code for read-only reasoning and research (built-in deep-research /
-# web tools), Pi for token-efficient implementation. See paseo-profiles.md.
+# Codebuddy Code for orchestration, read-only reasoning, and research (built-in
+# deep-research / web tools), Pi for token-efficient implementation. See
+# paseo-profiles.md.
 EXPECTED_PROVIDERS = {
+    "Orchestrator": "codebuddy-code",
     "Planner": "codebuddy-code",
     "Independent Reviewer": "codebuddy-code",
     "Designer": "codebuddy-code",
