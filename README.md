@@ -31,7 +31,7 @@ Given a ticker or CSV with price data, it outputs a structured JSON with:
 - **Walk-forward backtest** — Sharpe, max drawdown, trade count, win rate, profit factor, total return
 - **Verdict** — actionable `bullish` / `bearish` / `neutral` / `transition_bull` / `transition_bear` call with `confidence = |signal|`
 - **Timing** — total wall-clock seconds and per-phase timings
-- **Forecasts** — 1-step, 5-step, 20-step regime probabilities
+- **Forecast** — single 1-step regime probability distribution (`forecast.1_step`, ADR-0025)
 - **Duration forecast** — expected remaining bars of current regime via Weibull or Cox survival analysis
 - **Five independent engines** — threshold (close-only), messina (HMM + 19 features), hmm (HMM + ~50 features), robust_hmm (outlier-resistant), fshmm (feature saliency HMM)
 

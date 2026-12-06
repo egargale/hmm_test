@@ -11,7 +11,7 @@ description: >
   walk-forward backtesting, or regime-based risk gating — on a ticker
   (via yfinance) or on CSV price data.
 license: MIT License
-compatibility: Python 3.9+, uv package manager, yfinance (optional, auto-installed)
+compatibility: Python 3.9+, uv package manager (all runtime dependencies, including yfinance and lifelines, are declared in pyproject.toml)
 metadata:
   version: "0.2.0"
   repository: https://github.com/egargale/hmm_test
@@ -82,7 +82,7 @@ The Messina, HMM, robust_hmm, and fshmm engines require OHLCV data and automatic
 | `--signal-sizing` | flag | off | Opt-in signal-sized positions: `clip(P(bull) − P(bear), −1, 1)` within the filtered direction. Requires an HMM engine; binary −1/0/+1 is the default. |
 | `--signal-floor` | float | 0.0 | Signal-sizing floor in `[0, 1]`: flatten positions with `abs(position) < F`. Requires `--signal-sizing`. |
 | `--duration-forecast` | flag | off | Enable regime duration forecasting via survival analysis (Weibull). |
-| `--duration-model` | str | `weibull` | Duration model: `weibull` (default) or `cox` (requires `lifelines`). |
+| `--duration-model` | str | `weibull` | Duration model: `weibull` (default) or `cox` (Cox PH with volatility/spell-return covariates; `lifelines` is a base dependency). |
 | `--robust-method` | str | `huber` | Robust estimator: `huber` (IRLS) or `mcd` (MinCovDet). Used by robust_hmm engine. |
 | `--saliency-threshold` | float | 0.5 | Features with saliency below this threshold are pruned. Used by fshmm engine. |
 | `--saliency-output` | path | — | Save fshmm saliency weights to CSV file (feature_index, saliency_weight, selected). Used by fshmm engine. |
@@ -166,7 +166,7 @@ The threshold engine uses rolling return to classify: above `+threshold` = Bull,
 
 ### Regime transitions fields
 
-Always present in JSON output. Chronological list of regime change events:
+Always present in JSON output. Regime change events, newest first — serialization reverses the chronological event list (`--transitions N` in terminal mode also shows the N most recent):
 
 | Field | Description |
 |-------|-------------|
@@ -197,7 +197,7 @@ All values are floats (may be `null` for insufficient data):
 | `method` | Engine name: `threshold`, `messina`, `hmm`, `robust_hmm`, or `fshmm` |
 | `features` | Feature mode: `returns`, `messina`, or `generic` |
 | `n_states` | Number of HMM states (3 by default, may differ with `--n-states auto`) |
-| `warmup_bars` | Bars before walk-forward trading starts (`--min-train`) |
+| `warmup_bars` | Bars before walk-forward trading starts (`--min-train`). Present on HMM engines; omitted for `threshold`. |
 | `robust_method` | Robust estimator: `huber` (IRLS) or `mcd` (MinCovDet). Used by robust_hmm engine |
 | `feature_saliency` | Per-feature saliency weights (fshmm engine only) |
 | `selected_features` | Feature names with saliency ≥ threshold (fshmm engine only) |
@@ -230,13 +230,13 @@ Always present in JSON output (`profile=True` is the CLI default).
 2. **Compute returns** — `pct_change().dropna()`.
 3. **Classify regimes** — Engine-specific logic:
    - **threshold**: Rolling sum of returns over `--window` bars vs `--threshold`.
-   - **HMM engines** (messina, hmm, robust_hmm, fshmm): Precompute features (19 Messina or ~50 generic), fit a GaussianHMM on an expanding window up to bar `t`, then predict the regime for bar `t+1`. PCA whitening and BIC state selection apply when configured.
+   - **HMM engines** (messina, hmm, robust_hmm, fshmm): Precompute features (19 Messina or ~50 generic), then classify each bar `t` with a GaussianHMM fitted on the feature slice `[:t]`. Refits are adaptive (every `default_refit_every` bars, engine-specific), and the last result is carried forward between refits. BIC selection and the degenerate-fit pre-check use only the initial training slice `[:min_train]`. PCA whitening applies when configured.
    - **robust_hmm**: Uses Huber IRLS or MinCovDet (via `--robust-method`) for outlier-resistant emission estimation during HMM fitting.
    - **fshmm**: Learns per-feature saliency weights during EM; features below `--saliency-threshold` are masked as irrelevant.
-4. **Build transition matrix** — Counts → row-normalised 3×3 probability matrix.
+4. **Build transition matrix** — For HMM engines, the learned `model.transmat_` is aggregated from latent-state pairs into a fixed 3×3 regime-space matrix (rows renormalised; a regime with no mapped states gets a uniform 1/3 row). The threshold engine uses counts of classified regime transitions → row-normalised 3×3 matrix.
 5. **Compute statistics** — Stationary distribution, persistence diagonal, directional signal.
 6. **Walk-forward backtest** — No-lookahead: at each bar `t`, regime classification uses only data `[0:t)`. Binary positions (−1, 0, +1) via `{bear: short, sideways: flat, bull: long}` are the default. Optional **dwell-time** (`--dwell-bars`) and **hysteresis** (`--hysteresis`) filters gate direction changes (AND logic — both must agree to switch). Opt-in `--signal-sizing` keeps the filter-gated direction but scales magnitude by `clip(P(bull) − P(bear), −1, 1)`; `--signal-floor` flattens small positions. Daily P&L from lagged positions × returns.
-7. **Forecast** — Matrix exponentiation to project regime probabilities 1, 5, and 20 steps ahead.
+7. **Forecast** — A single 1-step distribution: `forecast.1_step = e_current @ T`, where `e_current` is the one-hot vector of the current regime. It therefore equals `next_state_probabilities`. Longer forecast horizons were removed in ADR-0025.
 
 ## Signal Interpretation
 
@@ -284,7 +284,7 @@ done
 
 ### BIC State Selection (`--n-states auto`)
 
-When `--n-states auto` is passed, the HMM engine evaluates candidate state counts (2–max) using the Bayesian Information Criterion (BIC). For each candidate `k`, it fits a GaussianHMM with 3 restarts and selects the lowest-BIC count. A short-data guard (`effective_max = min(max_states, max(2, n // 10))`) prevents degenerate fits on small datasets. PCA-compatible: BIC automatically uses PCA-reduced features when `pca_variance` is set.
+When `--n-states auto` is passed, the HMM engine evaluates candidate state counts 2–6 using the Bayesian Information Criterion (BIC). For each candidate `k`, it fits a GaussianHMM with 3 restarts and selects the lowest-BIC count. Selection sees only the initial training features `[:min_train]`, so state-count decisions cannot use post-warmup bars. A short-data guard (`effective_max = min(max_states, max(2, n // 10))`) prevents degenerate fits on small datasets. PCA-compatible: BIC automatically uses PCA-reduced features when `pca_variance` is set.
 
 ### PCA Whitening (`--pca-variance`)
 
@@ -304,8 +304,9 @@ Two optional filters reduce excessive position switching in walk-forward backtes
 
 Adds a survival analysis post-processor that estimates **how long the current
 regime is likely to last**. Fits a Weibull distribution to historical regime
-spell lengths. Optional Cox PH model with volatility/spell-return covariates
-(`--duration-model cox`, requires `lifelines`).
+spell lengths using scipy. The optional Cox PH model adds volatility/spell-return
+covariates (`--duration-model cox`); `lifelines` is a base dependency, installed
+with the package.
 
 ```bash
 "$SKILL_DIR/scripts/run.sh" --ticker SPY --engine messina --duration-forecast --json
@@ -333,7 +334,7 @@ fields are `null` when insufficient data exists.
 3. **Sharpe for intraday data**: The default `sqrt(252)` assumes daily bars. For intraday data, the Sharpe may be inflated.
 4. **Insufficient data**: If `len(prices) < min_train + 1`, walk_forward returns `null` for all fields except `n_trades` (0).
 5. **CSV format**: Auto-detects date and close columns. If detection fails, specify columns explicitly or reformat the CSV.
-6. **yfinance dependency**: Optional. `run.sh` (in `scripts/`) installs it automatically. For manual install: `uv sync --extra yfinance`.
+6. **yfinance dependency**: `yfinance` is a base dependency (as is `lifelines` for Cox duration forecasts), so `uv sync` installs it. `run.sh` (in `scripts/`) creates the venv and installs the project on first run; the removed `uv sync --extra yfinance` / `--extra survival` commands are no longer valid.
 7. **signal = 0**: Can happen when bull and bear probabilities are equal. Common in sideways markets.
 8. **Threshold sensitivity**: Small `--threshold` values produce frequent regime switches. Large values make the regime "sticky".
 9. **Hysteresis + threshold engine**: `--hysteresis` has no effect with `--engine threshold` because the threshold engine does not produce posterior probabilities.
@@ -354,7 +355,7 @@ fields are `null` when insufficient data exists.
 
 ## Dependencies
 
-Core: `numpy`, `pandas`, `scikit-learn`, `scipy`, `hmmlearn`
-Optional: `yfinance` (for `--ticker`)
+Core declarations in `pyproject.toml`: `numpy`, `pandas`, `scikit-learn`, `scipy`, `hmmlearn`, `pydantic`, `pyyaml`, `ta`, `yfinance`, `lifelines`, `tqdm`.
+Optional extras: `dask`, `daft`.
 
-All core dependencies are listed in `pyproject.toml` and managed with `uv`.
+Dependencies are managed with `uv`; `scripts/run.sh` creates the venv and installs the project on first run.

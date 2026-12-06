@@ -7,9 +7,11 @@ forecasting, with current usage examples and output contracts.
 
 from __future__ import annotations
 
-from pathlib import Path
+import inspect
 import re
+from pathlib import Path
 
+from hmm_futures_analysis.presenter import limit_transitions
 from hmm_futures_analysis.regime._result_assembly import _FRAMEWORK_VERSION
 from hmm_futures_analysis.regime.engine_configs import (
     FSHMMConfig,
@@ -541,3 +543,124 @@ class TestUndocumentedFlags:
         assert "LOOKAHEAD BIAS" in text, (
             "USAGE.md omits the terminal lookahead warning for --reverse-classify"
         )
+
+
+# ── Drift guards: pipeline/output/deps currency ─────────────────────────
+#
+# ADR-0025/0026 removed multi-step forecasts, ADR-0025 moved HMM transition
+# matrices to the learned model.transmat_, commit 5135532 folded yfinance and
+# lifelines into the base dependencies, and serialize_pipeline() reverses the
+# transition list. SKILL.md/README.md used to describe the superseded behaviour.
+
+
+def _base_dependencies() -> set[str]:
+    """Package names from pyproject.toml's ``dependencies`` array."""
+    text = (REPO_ROOT / "pyproject.toml").read_text()
+    match = re.search(r"dependencies\s*=\s*\[(.*?)\]", text, re.S)
+    assert match, "pyproject.toml has no dependencies array"
+    return {name.lower() for name in re.findall(r'"([A-Za-z0-9_.-]+)', match.group(1))}
+
+
+class TestForecastSurfaceMatchesCode:
+    """ADR-0025: only a 1-step forecast is emitted."""
+
+    def test_code_emits_only_one_step_key(self):
+        from hmm_futures_analysis.regime._result_assembly import _assemble_result
+
+        src = inspect.getsource(_assemble_result)
+        assert set(re.findall(r'"(\d+_step)"', src)) == {"1_step"}
+
+    def test_docs_drop_removed_horizons(self):
+        for name, text in (("README.md", _readme()), ("SKILL.md", _skill())):
+            assert '"1_step"' in text, f"{name} contract is missing forecast.1_step"
+            for stale in ("5_step", "20_step", "5-step", "20-step", "1, 5, and 20"):
+                assert stale not in text, f"{name} still advertises {stale!r} forecast"
+
+    def test_readme_forecast_bullet_matches_contract(self):
+        bullet = next(
+            (ln for ln in _readme().splitlines() if ln.startswith("- **Forecast**")),
+            None,
+        )
+        assert bullet, "README What It Does list is missing the Forecast bullet"
+        assert "1_step" in bullet and "1-step" in bullet
+
+
+class TestTransitionMatrixSourceMatchesCode:
+    """ADR-0025: HMM engines use the learned transmat, threshold uses counts."""
+
+    def test_code_routes_hmm_transmat_into_markov_stats(self):
+        from hmm_futures_analysis.regime import pipeline
+
+        src = inspect.getsource(pipeline.run)
+        assert "hmm_transmat=classify_out.transmat" in src
+
+    def test_skill_documents_both_matrix_sources(self):
+        text = _skill()
+        assert "model.transmat_" in text, (
+            "SKILL.md pipeline omits the HMM learned transition matrix"
+        )
+        assert "counts of classified regime transitions" in text, (
+            "SKILL.md pipeline omits the threshold count matrix"
+        )
+
+
+class TestTransitionOrderingMatchesSerializer:
+    """JSON transitions are newest-first, not chronological."""
+
+    def test_serializer_reverses_chronological_events(self):
+        events = [{"bar_index": 0}, {"bar_index": 1}]
+        assert [e["bar_index"] for e in limit_transitions(events, 0)] == [1, 0]
+
+    def test_skill_says_newest_first(self):
+        text = _skill()
+        assert "newest first" in text, "SKILL.md must describe newest-first ordering"
+        assert "Chronological list of regime change events" not in text
+
+
+class TestDependencyDocsMatchPyproject:
+    """yfinance/lifelines are base deps; the extras were removed."""
+
+    def test_yfinance_and_lifelines_are_base_dependencies(self):
+        deps = _base_dependencies()
+        assert {"yfinance", "lifelines"} <= deps, (
+            f"expected base deps in pyproject.toml, got {sorted(deps)}"
+        )
+
+    def test_skill_dependency_section_lists_all_base_deps(self):
+        section = _skill().split("## Dependencies", 1)[1]
+        missing = sorted(_base_dependencies() - set(re.findall(r"\w[\w-]*", section)))
+        assert not missing, f"SKILL.md Dependencies omits: {missing}"
+
+    def test_skill_does_not_call_yfinance_or_lifelines_optional(self):
+        text = _skill()
+        assert "yfinance (optional" not in text
+        assert "requires `lifelines`" not in text
+        assert "base dependency" in text
+
+
+class TestBicWindowMatchesCode:
+    """BIC sees only the initial training slice (no post-warmup lookahead)."""
+
+    def test_code_caps_candidates_and_training_slice(self):
+        from hmm_futures_analysis.regime.engines import _hmm_pipeline
+
+        src = inspect.getsource(_hmm_pipeline._hmm_classify_pipeline)
+        assert "precomputed.iloc[:min_train]" in src
+        assert "max_states=6" in src
+
+    def test_skill_documents_window_and_candidate_range(self):
+        text = _skill()
+        assert "[:min_train]" in text
+        assert "2–6" in text
+
+
+class TestWarmupBarsQualifierMatchesCode:
+    """warmup_bars is populated by HMM engines, not by threshold."""
+
+    def test_skill_qualifies_warmup_bars_as_hmm_only(self):
+        row = next(
+            (ln for ln in _skill().splitlines() if ln.startswith("| `warmup_bars` |")),
+            None,
+        )
+        assert row, "SKILL.md engine_info table is missing warmup_bars"
+        assert "HMM" in row, "SKILL.md must qualify warmup_bars as HMM-only"
