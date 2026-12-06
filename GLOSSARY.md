@@ -23,3 +23,11 @@ _Avoid_: Confidence, certainty
 **Regime transition**:
 A bar where the classified regime differs from the previous bar, before dwell/hysteresis filtering and across the full series. Exposed as `regime_transitions`.
 _Avoid_: Trade, position change
+
+**Path agreement**:
+Whether engines classify the same regime bar by bar over the traded window, measured as pooled per-bar Fleiss' kappa.
+_Avoid_: Cross-engine agreement, kappa (unqualified)
+
+**End-state agreement**:
+Whether engines agree on the single final `current_regime`; the agreement metric superseded by path agreement.
+_Avoid_: Path agreement
