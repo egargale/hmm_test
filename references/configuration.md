@@ -155,6 +155,26 @@ Survival model for duration forecasting.
 | `weibull` | Standard Weibull distribution. Default. Works on any history with 3+ spells. |
 | `cox` | Cox Proportional Hazards model with realised volatility and spell return as covariates. Requires `lifelines`. |
 
+### `--conformal` (flag, default: off)
+
+Enable conformal regime calibration via Adaptive Conformal Inference (ACI): distribution-free next-bar regime prediction sets with measured empirical coverage. HMM engines use the one-minus-posterior score (`aci_lac`); the threshold engine uses the distance from its rolling-return margin to the classification intervals (`aci_threshold_margin`). The block is `null` when disabled.
+
+See [USAGE.md Conformal Calibration](../USAGE.md#conformal-calibration) for full details.
+
+### `--conformal-alpha` (default: 0.9)
+
+Target COVERAGE for `--conformal` prediction sets, in (0, 1). Note: ACI's internal alpha is the **miscoverage rate** `1 - coverage`; both appear in the JSON output as `target_coverage` and `alpha_miscoverage`. Requires `--conformal`.
+
+| Value | Effect |
+|-------|--------|
+| 0.9 | Default. Long-run coverage near 90%; compact sets. |
+| 0.95 | Higher coverage; larger sets (more regimes included). |
+| 0.8 | Lower coverage; smaller sets, more misses. |
+
+### `--conformal-gamma` (default: 0.01)
+
+ACI adaptation step size γ, in (0, 1]. Larger adapts faster to distribution shift but makes `alpha_t` (and set size) oscillate; too small degenerates to non-adaptive conformal. 0.005–0.02 is the recommended range. Requires `--conformal`.
+
 ## HMM Hyperparameters (programmatic access)
 
 These are set when constructing engine config dataclasses directly (see `engine_protocol.py`), not via CLI:

@@ -106,6 +106,10 @@ _Avoid_: regime changes, regime history
 Post-processing, off by default, that estimates how long the current regime will persist. Two survival models: `weibull` (Weibull distribution fit to historical regime durations - default, no extra dependencies) and `cox` (Cox proportional hazards with realized-volatility and spell-return covariates - requires `lifelines`). Outputs expected remaining days, hazard rate, 50%-survival point, and Weibull shape/scale. The Cox model adds covariate-adjusted predictions (`cox_expected_remaining_days`, `cox_coefficients`, `concordance_index`). Opt-in via `--duration-forecast` on the CLI or `duration_forecast=True` on `pipeline.run()`.
 _Avoid_: regime length prediction, time-to-transition
 
+**Conformal prediction set**:
+Opt-in post-processing (`--conformal`, `conformal=True` on `pipeline.run()`) that calibrates next-bar regime predictions with Adaptive Conformal Inference. At each bar t a prediction set Ĉ_t ⊆ {Bear, Sideways, Bull} is formed from the score row at t (one-minus-probability for HMM engines; distance from the rolling-return margin to the threshold intervals for the threshold engine) and a quantile of past scores, updated online with step size γ. Reports the final set, calibrated thresholds, empirical coverage against the engine's own next-bar label (not external ground truth), and mean set size. Coverage is a long-run guarantee, not per-bar. Per ADR-0029.
+_Avoid_: confidence interval, probability set
+
 **Verdict**:
 A synthesized signal computed by `_compute_verdict()` in `pipeline.py`, always present in pipeline output. One of ``"bullish"``, ``"bearish"``, ``"neutral"``, ``"transition_bull"``, ``"transition_bear"``. For Bull/Bear regimes, compares the 1-step forecast probability to the current distribution - continuation if the forecast reinforces, transition if it reverses. For Sideways, uses ``|signal|`` against a dynamic threshold (see below). Includes a ``confidence`` field = ``abs(signal)``.
 _Avoid_: prediction, outlook, recommendation

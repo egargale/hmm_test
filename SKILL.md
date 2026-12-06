@@ -83,6 +83,9 @@ The Messina, HMM, robust_hmm, and fshmm engines require OHLCV data and automatic
 | `--signal-floor` | float | 0.0 | Signal-sizing floor in `[0, 1]`: flatten positions with `abs(position) < F`. Requires `--signal-sizing`. |
 | `--duration-forecast` | flag | off | Enable regime duration forecasting via survival analysis (Weibull). |
 | `--duration-model` | str | `weibull` | Duration model: `weibull` (default) or `cox` (Cox PH with volatility/spell-return covariates; `lifelines` is a base dependency). |
+| `--conformal` | flag | off | Enable conformal regime calibration (ACI): distribution-free next-bar prediction sets with measured coverage. |
+| `--conformal-alpha` | float | `0.9` | Target COVERAGE for `--conformal` prediction sets, in (0, 1). Note: ACI's internal alpha is the miscoverage rate `1 - coverage`; both appear in the JSON output (`target_coverage` / `alpha_miscoverage`). |
+| `--conformal-gamma` | float | `0.01` | ACI adaptation step size γ, in (0, 1]. Larger adapts faster but oscillates; 0.005–0.02 is the recommended range. |
 | `--robust-method` | str | `huber` | Robust estimator: `huber` (IRLS) or `mcd` (MinCovDet). Used by robust_hmm engine. |
 | `--saliency-threshold` | float | 0.5 | Features with saliency below this threshold are pruned. Used by fshmm engine. |
 | `--saliency-output` | path | — | Save fshmm saliency weights to CSV file (feature_index, saliency_weight, selected). Used by fshmm engine. |
@@ -150,6 +153,20 @@ The threshold engine uses rolling return to classify: above `+threshold` = Bull,
     "weibull_shape": 1.25,
     "weibull_scale": 80.0
   },
+  "conformal": {
+    "method": "aci_lac",
+    "score": "one_minus_probability",
+    "target_coverage": 0.9,
+    "alpha_miscoverage": 0.1,
+    "gamma": 0.01,
+    "prediction_set": ["sideways", "bull"],
+    "score_threshold": 0.58,
+    "probability_threshold": 0.42,
+    "alpha_t": 0.093,
+    "empirical_coverage": 0.912,
+    "mean_set_size": 1.34,
+    "n_calibration_bars": 252
+  },
   "regime_transitions": [
     {"date": "2026-03-15", "from_regime": "sideways", "to_regime": "bull", "bar_index": 2450},
     {"date": "2026-01-10", "from_regime": "bear", "to_regime": "sideways", "bar_index": 2398}
@@ -212,6 +229,25 @@ Always present in JSON output.
 |-------|-------------|
 | `verdict.verdict` | One of `bullish`, `bearish`, `neutral`, `transition_bull`, `transition_bear`. Continuation vs. transition is decided from the 1-step forecast; Sideways uses `abs(signal)` against a duration-aging dynamic threshold (see `_compute_verdict()`). |
 | `verdict.confidence` | `abs(signal)` in `[0, 1]`. Higher = stronger conviction. |
+
+### Conformal fields
+
+Present only with `--conformal` / `conformal=True`; `null` when disabled. Coverage is measured against the engine's own next-bar label (not external ground truth) and holds in the long run, not per bar.
+
+| Field | Description |
+|-------|-------------|
+| `method` | `aci_lac` (HMM engines) or `aci_threshold_margin` (threshold engine) |
+| `score` | `one_minus_probability` (HMM) or `distance_to_interval` (threshold) |
+| `target_coverage` | Requested coverage (`--conformal-alpha`, default 0.9) |
+| `alpha_miscoverage` | ACI's internal miscoverage rate `1 - target_coverage` |
+| `gamma` | ACI adaptation step size (`--conformal-gamma`, default 0.01) |
+| `prediction_set` | Final next-bar set, e.g. `["sideways", "bull"]` |
+| `score_threshold` | Calibrated score threshold `q` for the final set |
+| `probability_threshold` | `1 - q` (HMM/LAC only; `null` for the threshold engine) |
+| `alpha_t` | Final adapted miscoverage level |
+| `empirical_coverage` | `1 - mean(err)` over the calibration window |
+| `mean_set_size` | Mean set cardinality over the window (final set included) |
+| `n_calibration_bars` | Number of evaluated next-bar pairs |
 
 ### Timing fields
 
@@ -326,6 +362,34 @@ The `--duration-forecast` block in the output contains:
 
 Requires at least **3 completed spells** for the current regime. Output
 fields are `null` when insufficient data exists.
+
+### Conformal Calibration (`--conformal`)
+
+Adds an Adaptive Conformal Inference (ACI) post-processor that turns per-bar
+regime scores into **distribution-free next-bar regime prediction sets** with
+measured empirical coverage. HMM engines score `1 - p_t(y)` per candidate
+regime (`aci_lac`); the threshold engine scores the distance from its
+rolling-return margin to the classification intervals
+(`aci_threshold_margin`, contiguous sets). Calibration at bar t uses only
+scores/errors from bars `< t` (bias-free walk-forward contract); the final set
+targets the regime one bar beyond the data.
+
+```bash
+"$SKILL_DIR/scripts/run.sh" --ticker SPY --engine messina --conformal --json
+"$SKILL_DIR/scripts/run.sh" --csv BTC.csv --engine threshold --conformal --json
+```
+
+Notes:
+
+- `--conformal-alpha` is the target **coverage** (default 0.9); ACI's internal
+  alpha is the miscoverage rate `1 - coverage`. The JSON block carries both
+  (`target_coverage` and `alpha_miscoverage`).
+- `--conformal-gamma` (default 0.01, range 0.005–0.02) trades adaptation speed
+  against set-size oscillation.
+- Coverage is measured against the **engine's own next-bar label**, not external
+  ground truth, and is a **long-run** guarantee — expect local under-coverage
+  right after a regime transition. The terminal section prints this caveat.
+- The `conformal` block is `null` when disabled.
 
 ## Gotchas
 

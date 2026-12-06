@@ -33,6 +33,7 @@ Given a ticker or CSV with price data, it outputs a structured JSON with:
 - **Timing** — total wall-clock seconds and per-phase timings
 - **Forecast** — single 1-step regime probability distribution (`forecast.1_step`, ADR-0025)
 - **Duration forecast** — expected remaining bars of current regime via Weibull or Cox survival analysis
+- **Conformal prediction sets** — opt-in ACI-calibrated next-bar regime sets with measured coverage (`--conformal`, ADR-0029)
 - **Five independent engines** — threshold (close-only), messina (HMM + 19 features), hmm (HMM + ~50 features), robust_hmm (outlier-resistant), fshmm (feature saliency HMM)
 
 ## Usage
@@ -58,6 +59,9 @@ Given a ticker or CSV with price data, it outputs a structured JSON with:
 
 # Duration forecasting (survival analysis on regime spell lengths)
 ./scripts/run.sh --ticker SPY --json --engine messina --duration-forecast
+
+# Conformal calibration (ACI prediction sets for the next-bar regime)
+./scripts/run.sh --ticker SPY --json --engine messina --conformal
 
 # Opt-in signal-scaled sizing (fractional positions; HMM engines only)
 ./scripts/run.sh --ticker SPY --json --engine hmm --signal-sizing --signal-floor 0.1

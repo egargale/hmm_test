@@ -220,6 +220,9 @@ EXPECTED_PARAMS = [
     "--dwell-bars",
     "--hysteresis",
     "--duration-forecast",
+    "--conformal",
+    "--conformal-alpha",
+    "--conformal-gamma",
     "--saliency-threshold",
     "--saliency-output",
     "--robust-method",
@@ -355,7 +358,10 @@ def _cli_default(flag: str) -> str | None:
     for chunk in src.split("add_argument(")[1:]:
         if not chunk.lstrip().startswith(f'"{flag}"'):
             continue
-        m = re.search(r'default=(?:"([^"]*)"|([A-Za-z_][\w.]*|\d+))', chunk)
+        m = re.search(
+            r'default=(?:"([^"]*)"|([A-Za-z_][\w.]*|[-+]?\d+(?:\.\d+)?))',
+            chunk,
+        )
         if m:
             return m.group(1) if m.group(1) is not None else m.group(2)
         return None
@@ -375,7 +381,8 @@ class TestFilterDefaultsMatchCode:
         rows = [
             line
             for line in _skill().splitlines()
-            if line.startswith("| `--dwell-bars` |") or line.startswith("| `--hysteresis` |")
+            if line.startswith("| `--dwell-bars` |")
+            or line.startswith("| `--hysteresis` |")
         ]
         assert len(rows) == 2, "SKILL.md argument table must list both filters"
         for row in rows:
@@ -502,7 +509,11 @@ class TestVerdictTimingContract:
     def test_readme_walk_forward_bullet_has_total_return(self):
         text = _readme()
         bullet = next(
-            (ln for ln in text.splitlines() if ln.startswith("- **Walk-forward backtest**")),
+            (
+                ln
+                for ln in text.splitlines()
+                if ln.startswith("- **Walk-forward backtest**")
+            ),
             None,
         )
         assert bullet, "README missing walk-forward bullet"
@@ -664,3 +675,76 @@ class TestWarmupBarsQualifierMatchesCode:
         )
         assert row, "SKILL.md engine_info table is missing warmup_bars"
         assert "HMM" in row, "SKILL.md must qualify warmup_bars as HMM-only"
+
+
+# ── Drift guards: conformal calibration (issue #126, ADR-0029) ─────────
+
+
+class TestConformalDocsMatchCode:
+    """Conformal flags, block keys, and coverage-vs-miscoverage naming."""
+
+    def test_cli_defaults_match_code(self):
+        """--conformal-alpha/gamma defaults read from cli.py."""
+        assert _cli_default("--conformal-alpha") == "0.9"
+        assert _cli_default("--conformal-gamma") == "0.01"
+
+    def test_skill_and_readme_mention_conformal(self):
+        for name, text in (("SKILL.md", _skill()), ("README.md", _readme())):
+            assert "conformal" in text.lower(), f"{name} does not mention conformal"
+            assert "--conformal" in text, f"{name} does not document --conformal"
+
+    def test_skill_argument_table_has_conformal_rows(self):
+        """SKILL.md argument table lists all three flags with code defaults."""
+        text = _skill()
+        rows = {
+            flag: next(
+                (ln for ln in text.splitlines() if ln.startswith(f"| `{flag}` |")),
+                None,
+            )
+            for flag in ("--conformal", "--conformal-alpha", "--conformal-gamma")
+        }
+        for flag, row in rows.items():
+            assert row, f"SKILL.md argument table is missing {flag}"
+        assert "`0.9`" in rows["--conformal-alpha"], rows["--conformal-alpha"]
+        assert "`0.01`" in rows["--conformal-gamma"], rows["--conformal-gamma"]
+        for flag in ("--conformal-alpha", "--conformal-gamma"):
+            assert _cli_default(flag) in rows[flag], (
+                f"SKILL.md {flag} row default differs from cli.py: {rows[flag]}"
+            )
+
+    def test_skill_contract_has_conformal_block_keys(self):
+        """SKILL.md JSON contract lists exactly the keys the code emits."""
+        import numpy as np
+
+        from hmm_futures_analysis.regime.conformal import conformal_regime_sets
+
+        rng = np.random.default_rng(0)
+        n = 300
+        regimes = rng.integers(0, 3, n)
+        posteriors = rng.dirichlet([2, 2, 2], size=n)
+        block = conformal_regime_sets(regimes, posteriors, min_train=100)
+        assert block is not None
+
+        contract = _skill()
+        start = contract.find('"conformal": {')
+        assert start >= 0, "SKILL.md contract is missing the conformal block"
+        end = contract.find("}", contract.find('"n_calibration_bars"', start))
+        section = contract[start : end + 1]
+        for key in sorted(block):
+            assert f'"{key}"' in section, (
+                f"SKILL.md conformal block is missing key {key!r}"
+            )
+
+    def test_usage_documents_coverage_vs_miscoverage(self):
+        """USAGE.md spells out target_coverage vs alpha_miscoverage."""
+        text = _usage()
+        assert "target_coverage" in text, (
+            "USAGE.md must document conformal.target_coverage"
+        )
+        assert "alpha_miscoverage" in text, (
+            "USAGE.md must document conformal.alpha_miscoverage"
+        )
+
+    def test_context_has_conformal_glossary_entry(self):
+        """CONTEXT.md glossary defines 'Conformal prediction set'."""
+        assert "Conformal prediction set" in _context()

@@ -353,6 +353,9 @@ These parameters apply to all engines.
 | `--n-states` | 3 | Number of HMM states. Integer ≥ 2, or `auto` for BIC-based selection (2–6). HMM engines only. |
 | `--duration-forecast` | off | Enable regime duration forecasting via survival analysis. See [Duration Forecasting](#duration-forecasting). |
 | `--duration-model` | `weibull` | Survival model: `weibull` or `cox` (requires `lifelines`). |
+| `--conformal` | off | Enable conformal regime calibration (ACI): distribution-free next-bar prediction sets with measured coverage. See [Conformal Calibration](#conformal-calibration). |
+| `--conformal-alpha` | 0.9 | Target COVERAGE for `--conformal` prediction sets, in (0, 1). Note: ACI's internal alpha is the miscoverage rate `1 - coverage`; both appear in the JSON output as `target_coverage` and `alpha_miscoverage`. |
+| `--conformal-gamma` | 0.01 | ACI adaptation step size γ, in (0, 1]. Larger adapts faster but oscillates; 0.005–0.02 is the recommended range. |
 | `--transitions` | disabled | Show N most recent regime transitions in terminal output. 0 = show all. JSON output always includes `regime_transitions`. |
 | `--reverse-classify` | off | Reverse the walk-forward classify direction (backward-expanding) so degeneration hits old bars instead of recent ones. See [Reverse Classify](#reverse-classify). |
 | `--cache-dir DIR` | `~/.cache/hmm-regime/tickers/` | Directory for cached yfinance ticker CSVs. Files older than 24h are re-downloaded; pairs with `--refresh` and `--no-cache`. |
@@ -586,6 +589,75 @@ Returns additional fields:
 The duration forecast needs at least **3 completed spells** for the current
 regime. On short histories with sticky regimes, there may not be enough
 spells to fit, and the output will contain `null` values.
+
+---
+
+## Conformal Calibration
+
+The `--conformal` flag adds an Adaptive Conformal Inference (ACI)
+post-processor that calibrates regime predictions into **distribution-free
+next-bar regime prediction sets** with measured empirical coverage.
+
+```bash
+python -m hmm_futures_analysis.cli --ticker SPY --engine messina --conformal --json
+python -m hmm_futures_analysis.cli --csv BTC.csv --engine threshold --conformal --json
+```
+
+### How it works
+
+At each bar t the layer builds a set `Ĉ_t ⊆ {bear, sideways, bull}` from the
+score row at t and a quantile of past scores, then observes the engine's next-bar
+label `y_{t+1}` and updates the miscoverage level online:
+`α_{t+1} = clip(α_t + γ(α − err_t))` (Gibbs & Candès 2021). Calibration at bar t
+uses only bars `< t`, so the walk-forward contract stays bias-free. Two score
+constructions:
+
+| Engine | Score | Method |
+|---|---|---|
+| HMM engines (messina, hmm, robust_hmm, fshmm) | `1 − p_t(y)` per candidate regime | `aci_lac` |
+| threshold | distance from the rolling-return margin to the classification intervals (contiguous sets) | `aci_threshold_margin` |
+
+### Naming callout: coverage vs miscoverage
+
+`--conformal-alpha` carries the target **coverage** (default 0.9); ACI's
+internal `alpha` is the **miscoverage rate** `1 - coverage`. The JSON block
+keeps both explicit — `target_coverage` and `alpha_miscoverage` — so the
+inversion is visible.
+
+### Output block
+
+```json
+"conformal": {
+  "method": "aci_lac",
+  "score": "one_minus_probability",
+  "target_coverage": 0.9,
+  "alpha_miscoverage": 0.1,
+  "gamma": 0.01,
+  "prediction_set": ["sideways", "bull"],
+  "score_threshold": 0.58,
+  "probability_threshold": 0.42,
+  "alpha_t": 0.093,
+  "empirical_coverage": 0.912,
+  "mean_set_size": 1.34,
+  "n_calibration_bars": 252
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `prediction_set` | Final set for the next bar (the bar beyond the data) |
+| `score_threshold` | Calibrated score threshold `q` for the final set |
+| `probability_threshold` | `1 - q`; LAC path only, `null` for the threshold engine |
+| `alpha_t` | Final adapted miscoverage level |
+| `empirical_coverage` | `1 - mean(err)` over the calibration window |
+| `mean_set_size` | Mean set cardinality (final set included) |
+| `n_calibration_bars` | Number of evaluated next-bar pairs |
+
+The block is always present in JSON (`null` when disabled) and the terminal
+output gains a CONFORMAL PREDICTION SET (ACI) section with a caveat line:
+coverage is measured against the **engine's own next-bar label**, not external
+ground truth, and holds in the **long run**, not per bar — expect local
+under-coverage right after a regime transition.
 
 ---
 
