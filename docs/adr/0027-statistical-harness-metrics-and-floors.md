@@ -45,3 +45,38 @@ delta-Sharpe `>= -1.20`) are deliberately **below** the originally proposed
   `pytest -m statistical` instead of relying on the annual audit script.
 - Tightening a floor toward 0.0 / -1.0 later is a data question, not a code
   one: re-measure the panel, then raise the floor in one constant.
+
+## Amendment: 2-state degenerate windows and the trade-count artifact
+
+**Date**: 2026-12-06
+**Issue**: #128
+
+ADR-0018 auto-recovers a degenerate 3-state fit by downgrading to
+`n_states=2`. The recovered 2-state model maps its latent states onto the
+Bear(0)/Bull(2) buckets of the fixed 3-bucket regime space and **never
+assigns Sideways(1)** — this is the intended design ("wrong Sideways label >
+correct 2-state bear/bull label", ADR-0018).
+
+A consequence of the bear/bull-only mapping is that the walk-forward
+position can never return to flat after the downgrade. On the 5-ticker panel
+the mid-stream degeneration check fires on every HMM cell at bar 302 (first
+refit after `min_train=252`), leaving ~2,200 bars of permanent full
+exposure. Because `n_trades` counts flat-to-flat round trips, each 2-state
+cell collapses to **~1 trade** even though the position flips 3–20 times
+(report §K). Win-rate and profit-factor become single-observation values
+(report §F marks them `metrics_reliable=false`).
+
+This is a **documented consequence of a deliberate design decision**, not a
+defect. The detection trigger (50 post-warmup bars, 5% state-fraction
+threshold) is correctly eager — delaying it lets wrong 3-state Sideways
+labels persist. The downgrade is one-shot and permanent — degeneration is a
+structural data×feature-space mismatch that does not reverse as more bars
+are added. A posterior-band flat option was measured and rejected: the
+2-state HMM's `min_prob` is ~0.000 on 99.9% of bars across all five tickers,
+so there is no ambiguity band to threshold.
+
+The trade-count, win-rate, and profit-factor values for 2-state cells in
+report §F are therefore **correct by construction** and should not be
+interpreted as strategy performance metrics. They reflect the model's
+inability to find a third regime, not a trading strategy that makes one
+trade.
