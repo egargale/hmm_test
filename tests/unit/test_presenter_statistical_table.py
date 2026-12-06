@@ -1,8 +1,9 @@
 """Issue #114 (Slice 3) — fmt=\"statistical_table\" in presenter.format_eval.
 
 Regression tests for the missing statistical report formatter: the
-cross-engine agreement summary (one row per ticker, engine votes, majority
-column) and the buy-and-hold delta grid, per ADR-0028.
+final-bar regime summary (one row per ticker, engine votes, majority
+column — descriptive only since issue #127) and the buy-and-hold delta
+grid, per ADR-0028.
 
 presenter.py must stay pure: these tests exercise a pure function only.
 """
@@ -72,6 +73,9 @@ class TestStatisticalTable:
         assert "majority" in out
         for engine in ("threshold", "messina", "fshmm"):
             assert engine in out
+        # the grid is descriptive; the agreement metric is path agreement
+        assert "Current regime per engine (final bar; descriptive only):" in out
+        assert "Cross-engine agreement" not in out
 
     def test_agreement_rows_are_per_ticker_with_votes(self):
         out = format_eval(ROWS, fmt="statistical_table")
@@ -89,17 +93,20 @@ class TestStatisticalTable:
 
     def test_fleiss_kappa_line(self):
         out = format_eval(ROWS, fmt="statistical_table")
-        assert "Fleiss' kappa = 0.500000" in out
+        assert (
+            "Path agreement (pooled per-bar Fleiss' kappa) = 0.500000" in out
+        )
 
     def test_fleiss_kappa_none_renders_na(self):
         rows = [dict(r, fleiss_kappa=None) for r in ROWS]
         out = format_eval(rows, fmt="statistical_table")
-        assert "Fleiss' kappa = n/a" in out
+        assert "Path agreement (pooled per-bar Fleiss' kappa) = n/a" in out
 
     def test_fleiss_kappa_missing_omits_line(self):
         rows = [{k: v for k, v in r.items() if k != "fleiss_kappa"} for r in ROWS]
         out = format_eval(rows, fmt="statistical_table")
         assert "Fleiss' kappa" not in out
+        assert "Path agreement" not in out
 
     def test_bnh_delta_grid_three_decimals(self):
         out = format_eval(ROWS, fmt="statistical_table")

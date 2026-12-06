@@ -817,15 +817,16 @@ python -m hmm_futures_analysis.cli --eval-statistical SPY,NVDA,BTC,KO,XLE
 ```
 
 Runs the Slice 2 statistical harness metric set over the ticker list and
-prints the statistical report to **stderr**: the cross-engine agreement
-summary (one row per ticker, engine vote columns, plus a report-only
-`majority` column) and the buy-and-hold delta grid (engine walk-forward
-Sharpe − B&H Sharpe on the engine window). Rows also carry `fleiss_kappa`
-(panel-wide; `null` when undefined) and `bnh_delta`. Each ticker resolves
+prints the statistical report to **stderr**: the final-bar regime summary
+(one row per ticker, engine vote columns, plus a report-only `majority`
+column — descriptive only) and the buy-and-hold delta grid (engine
+walk-forward Sharpe − B&H Sharpe on the engine window). Rows also carry
+`fleiss_kappa` (panel-wide path agreement — pooled per-bar Fleiss' kappa
+over the traded window; `null` when undefined) and `bnh_delta`. Each ticker resolves
 against committed `test_data/<TICKER>.csv` fixtures first (the harness
 data), falling back to the yfinance ticker path; use `--eval-cache-dir` to
 save downloaded data as CSVs. With `--json`, the row array is printed to
-stdout instead. See ADR-0027/ADR-0028 for the metric and report contract.
+stdout instead. See ADR-0027/ADR-0028/ADR-0031 for the metric and report contract.
 
 ### `--eval-engines` — Filter engines
 

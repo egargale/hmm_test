@@ -377,10 +377,12 @@ def _format_eval_table(results: list[dict[str, Any]]) -> str:
 def _format_statistical_table(results: list[dict[str, Any]]) -> str:
     """Format results as the statistical report (issue #114, Slice 3).
 
-    Two grids: the cross-engine agreement summary (one row per ticker,
-    engine vote columns, plus a report-only majority column) and the
-    buy-and-hold delta grid (engine Sharpe minus B&H Sharpe, one row per
-    engine).  Pure: no IO.  (ADR-0028.)
+    Two grids: the agreement summary (one row per ticker, engine
+    ``current_regime`` vote columns on the final bar — descriptive only,
+    the agreement metric is path agreement, the pooled per-bar Fleiss'
+    kappa in ``fleiss_kappa``, issue #127 — plus a report-only majority
+    column) and the buy-and-hold delta grid (engine Sharpe minus B&H
+    Sharpe, one row per engine).  Pure: no IO.  (ADR-0028.)
     """
     if not results:
         return "No results."
@@ -430,7 +432,7 @@ def _format_statistical_table(results: list[dict[str, Any]]) -> str:
             lines.append("  ".join(c.ljust(widths[i]) for i, c in enumerate(row)))
         return lines
 
-    lines = ["Cross-engine agreement (current_regime):"]
+    lines = ["Current regime per engine (final bar; descriptive only):"]
     rows = [
         [
             ticker,
@@ -447,7 +449,7 @@ def _format_statistical_table(results: list[dict[str, Any]]) -> str:
     if kappa_present:
         kappa_str = "n/a" if kappa is None else f"{kappa:.6f}"
         lines.append("")
-        lines.append(f"Fleiss' kappa = {kappa_str}")
+        lines.append(f"Path agreement (pooled per-bar Fleiss' kappa) = {kappa_str}")
 
     lines.append("")
     lines.append("Buy-and-hold delta Sharpe (engine Sharpe - B&H Sharpe):")

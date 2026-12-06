@@ -23,28 +23,28 @@ ROWS = [
         "ticker": "SPY",
         "engine": "threshold",
         "regime": "bear",
-        "fleiss_kappa": -0.052296,
+        "fleiss_kappa": -0.032864,
         "bnh_delta": -1.206,
     },
     {
         "ticker": "SPY",
         "engine": "messina",
         "regime": "bear",
-        "fleiss_kappa": -0.052296,
+        "fleiss_kappa": -0.032864,
         "bnh_delta": -0.731,
     },
     {
         "ticker": "NVDA",
         "engine": "threshold",
         "regime": "sideways",
-        "fleiss_kappa": -0.052296,
+        "fleiss_kappa": -0.032864,
         "bnh_delta": -0.852,
     },
     {
         "ticker": "NVDA",
         "engine": "messina",
         "regime": "bull",
-        "fleiss_kappa": -0.052296,
+        "fleiss_kappa": -0.032864,
         "bnh_delta": -0.060,
     },
 ]
@@ -69,7 +69,7 @@ class TestEvalStatisticalDispatch:
         assert kwargs["engines"] == ALL_ENGINES
 
         captured = capsys.readouterr()
-        assert "Cross-engine agreement" in captured.err
+        assert "Path agreement" in captured.err
         assert "buy-and-hold delta" in captured.err.lower()
         assert captured.out == ""
 

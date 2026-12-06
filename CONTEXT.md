@@ -102,6 +102,14 @@ _Avoid_: engine settings, engine params
 Historical regime change events extracted from the classified regime sequence by `extract_transitions()` in `regime_transitions.py`. Each event is a `TransitionEvent` namedtuple with `date` (ISO), `from_regime`, `to_regime`, and `bar_index`. Walks adjacent regime pairs and emits one event per change. Always computed in `pipeline.run()` and included in `PipelineResult.regime_transitions`. In terminal output, displayed via `--transitions N` (N most recent, 0 = all); in JSON, always present.
 _Avoid_: regime changes, regime history
 
+**Path agreement**:
+Whether engines classify the same regime bar by bar over the traded window, measured as pooled per-bar Fleiss' kappa.
+_Avoid_: Cross-engine agreement, kappa (unqualified)
+
+**End-state agreement**:
+Whether engines agree on the single final `current_regime`; the agreement metric superseded by path agreement.
+_Avoid_: Path agreement
+
 **Duration forecast**:
 Post-processing, off by default, that estimates how long the current regime will persist. Two survival models: `weibull` (Weibull distribution fit to historical regime durations - default, no extra dependencies) and `cox` (Cox proportional hazards with realized-volatility and spell-return covariates - requires `lifelines`). Outputs expected remaining days, hazard rate, 50%-survival point, and Weibull shape/scale. The Cox model adds covariate-adjusted predictions (`cox_expected_remaining_days`, `cox_coefficients`, `concordance_index`). Opt-in via `--duration-forecast` on the CLI or `duration_forecast=True` on `pipeline.run()`.
 _Avoid_: regime length prediction, time-to-transition
@@ -123,7 +131,7 @@ The output formatting seam between pipeline computation and user-facing output. 
 _Avoid_: renderer, output module, formatter
 
 **Statistical evaluation** (`--eval-statistical`):
-The eval mode that runs the engine panel over a ticker list and reports cross-engine agreement and buy-and-hold delta, per ADR-0028. Each ticker resolves against committed ``test_data/<TICKER>.csv`` fixtures first (the Slice 2 harness data), falling back to the yfinance ticker path. Per-row fields on top of the standard eval rows: ``fleiss_kappa`` (panel-wide scalar; ``null``/``None`` when undefined — fewer than two engines, or chance agreement exactly 1) and ``bnh_delta`` (engine walk-forward Sharpe minus the buy-and-hold Sharpe on the engine window ``prices[min_train:]``, per ADR-0027). The ``majority`` column in the report is descriptive agreement only (modal vote; ``tie`` when the top count is shared) — never an ensemble position signal (``.out-of-scope/ensemble-engine.md``). Metric definitions remain the ADR-0027 contract.
+The eval mode that runs the engine panel over a ticker list and reports path agreement and buy-and-hold delta, per ADR-0028. Each ticker resolves against committed ``test_data/<TICKER>.csv`` fixtures first (the Slice 2 harness data), falling back to the yfinance ticker path. Per-row fields on top of the standard eval rows: ``fleiss_kappa`` (panel-wide scalar, pooled per-bar path agreement over the traded window ``t >= min_train``, per ADR-0031; ``null``/``None`` when undefined — fewer than two engines, or chance agreement exactly 1) and ``bnh_delta`` (engine walk-forward Sharpe minus the buy-and-hold Sharpe on the engine window ``prices[min_train:]``, per ADR-0027). The ``majority`` column and the final-bar regime grid in the report are descriptive only (modal vote; ``tie`` when the top count is shared) — never an ensemble position signal (``.out-of-scope/ensemble-engine.md``). Metric definitions remain the ADR-0027 contract as amended by ADR-0031.
 _Avoid_: statistical panel run, voting engine, ensemble report
 
 ## Engine suitability
