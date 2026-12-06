@@ -335,6 +335,41 @@ class TestConformalRegimeSetsOutput:
             conformal_regime_sets(regimes, np.zeros((10, 3)))
 
 
+class TestConformalCliValidation:
+    """Parser validation for the conformal flags (mirrors test_signal_sizing)."""
+
+    def test_cli_alpha_requires_conformal(self, btc_csv):
+        from tests.conftest import run_regime
+
+        result = run_regime("--csv", btc_csv, "--conformal-alpha", "0.8", "--json")
+        assert result.returncode == 2
+        assert "--conformal-alpha requires --conformal" in result.stderr
+
+    def test_cli_explicit_default_alpha_still_requires_conformal(self, btc_csv):
+        """Passing the default value explicitly is still 'the user asked for it'."""
+        from tests.conftest import run_regime
+
+        result = run_regime("--csv", btc_csv, "--conformal-alpha", "0.9", "--json")
+        assert result.returncode == 2
+        assert "--conformal-alpha requires --conformal" in result.stderr
+
+    def test_cli_explicit_default_gamma_still_requires_conformal(self, btc_csv):
+        from tests.conftest import run_regime
+
+        result = run_regime("--csv", btc_csv, "--conformal-gamma", "0.01", "--json")
+        assert result.returncode == 2
+        assert "--conformal-gamma requires --conformal" in result.stderr
+
+    def test_cli_rejects_conformal_in_eval_mode(self):
+        from tests.conftest import run_regime
+
+        result = run_regime(
+            "--eval-csv", "test_data", "--eval-engines", "threshold", "--conformal"
+        )
+        assert result.returncode == 2
+        assert "conformal calibration is not supported in eval mode" in result.stderr
+
+
 class TestWrapperLabelShiftAlignment:
     """The wrapper's label shift (``regimes[start+1:]``) is pinned end-to-end.
 

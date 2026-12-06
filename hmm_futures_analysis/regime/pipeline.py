@@ -453,7 +453,6 @@ def run(
             classify_out.regimes,
             classify_out.posteriors,
             returns=returns,
-            engine_name=engine_name,
             window=getattr(config, "window", 20),
             threshold=getattr(config, "threshold", 0.05),
             min_train=min_train,

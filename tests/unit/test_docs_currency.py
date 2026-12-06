@@ -728,12 +728,15 @@ class TestConformalDocsMatchCode:
         contract = _skill()
         start = contract.find('"conformal": {')
         assert start >= 0, "SKILL.md contract is missing the conformal block"
+        open_brace = contract.find("{", start)
         end = contract.find("}", contract.find('"n_calibration_bars"', start))
-        section = contract[start : end + 1]
-        for key in sorted(block):
-            assert f'"{key}"' in section, (
-                f"SKILL.md conformal block is missing key {key!r}"
-            )
+        section = contract[open_brace + 1 : end]
+        documented = set(re.findall(r'"([a-z_]+)":', section))
+        assert documented == set(block), (
+            "SKILL.md conformal keys differ from the code: "
+            f"documented-only={sorted(documented - set(block))}, "
+            f"code-only={sorted(set(block) - documented)}"
+        )
 
     def test_usage_documents_coverage_vs_miscoverage(self):
         """USAGE.md spells out target_coverage vs alpha_miscoverage."""

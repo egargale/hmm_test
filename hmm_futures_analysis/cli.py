@@ -150,6 +150,20 @@ def _parse_conformal_gamma(value: str) -> float:
     return fv
 
 
+class _ExplicitValue(argparse.Action):
+    """``store`` that also records that the option was passed explicitly.
+
+    ``--conformal-alpha`` / ``--conformal-gamma`` carry non-``None`` defaults,
+    so comparing the parsed value against the default cannot distinguish "not
+    passed" from "passed with the default value". The ``<dest>_explicit``
+    marker lets validation treat both as "the user asked for this flag".
+    """
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        setattr(namespace, self.dest, values)
+        setattr(namespace, f"{self.dest}_explicit", True)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description="Detect market regimes (Bull/Bear/Sideways) using Markov analysis.",
@@ -340,6 +354,7 @@ def main() -> None:
         "--conformal-alpha",
         type=_parse_conformal_alpha,
         default=0.9,
+        action=_ExplicitValue,
         help=(
             "Target COVERAGE for --conformal prediction sets, in (0, 1). "
             "Note: ACI's internal alpha is the miscoverage rate 1 - coverage; "
@@ -350,6 +365,7 @@ def main() -> None:
         "--conformal-gamma",
         type=_parse_conformal_gamma,
         default=0.01,
+        action=_ExplicitValue,
         help=(
             "ACI adaptation step size gamma, in (0, 1]. Larger adapts faster "
             "but oscillates; 0.005-0.02 is the recommended range (default: 0.01)."
@@ -402,13 +418,13 @@ def main() -> None:
     signal_floor = args.signal_floor if args.signal_floor is not None else 0.0
 
     # --- Conformal validation (single-run mode only) ---
-    if eval_mode and (
-        args.conformal or args.conformal_alpha != 0.9 or args.conformal_gamma != 0.01
-    ):
+    conformal_alpha_set = getattr(args, "conformal_alpha_explicit", False)
+    conformal_gamma_set = getattr(args, "conformal_gamma_explicit", False)
+    if eval_mode and (args.conformal or conformal_alpha_set or conformal_gamma_set):
         parser.error("conformal calibration is not supported in eval mode")
-    if args.conformal_alpha != 0.9 and not args.conformal:
+    if conformal_alpha_set and not args.conformal:
         parser.error("--conformal-alpha requires --conformal")
-    if args.conformal_gamma != 0.01 and not args.conformal:
+    if conformal_gamma_set and not args.conformal:
         parser.error("--conformal-gamma requires --conformal")
 
     # --- Eval mode ---

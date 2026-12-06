@@ -170,7 +170,6 @@ def conformal_regime_sets(
     posteriors: np.ndarray | None,
     *,
     returns: "pd.Series | None" = None,
-    engine_name: str = "",
     window: int = 20,
     threshold: float = 0.05,
     min_train: int = 252,
@@ -182,8 +181,7 @@ def conformal_regime_sets(
 
     Dispatch: ``posteriors is not None`` -> LAC scores; else ``returns`` ->
     threshold margin scores; else ``None`` (documented no-op fallback — the
-    caller emits the warning). ``engine_name`` is reserved for future score
-    variants and is not used for dispatch.
+    caller emits the warning).
 
     Parameters
     ----------

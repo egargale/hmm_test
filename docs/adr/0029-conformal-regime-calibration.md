@@ -81,9 +81,13 @@ label is `y_{t+1} = regimes[t+1]`. `q_t` and `α_t` come **only** from scores an
 errors of bars `< t` (bias-free by construction). `start = max(min_train, window)`
 covers the HMM posterior warmup and the threshold rolling warmup. The final set
 `Ĉ_{n−1}` is built from the last score row and the ACI state after bar `n−2` — it
-targets the regime one bar beyond the data. The label shift lives in exactly one
-place (`run_aci` consumes pre-shifted labels) and is pinned by a truncation-invariance
-test plus an explicit label-shift test.
+targets the regime one bar beyond the data. The label shift is applied in exactly
+one place — `conformal_regime_sets` passes `regimes[start+1:]`, and `run_aci` never
+reads its last label — and is pinned at two levels: the truncation-invariance and
+label-shift tests on `run_aci`, plus a wrapper-level test that compares the public
+block against a manual `run_aci(..., regimes[start+1:])` reference on a hand-built
+alternating-regime fixture (a self-aligned `regimes[start:]` regression changes
+every block field, coverage 0.8 → 1.0).
 
 ## Naming: coverage vs miscoverage
 
