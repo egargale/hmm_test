@@ -40,9 +40,9 @@ values and therefore the floors below):
 * **Metric reliability** — every cell exposes ``metrics_reliable`` and
   ``metrics_caveat``; the flag must equal ``n_trades >= 10`` and the caveat
   must be present exactly when unreliable ([[ADR-0030]]).
-* **State-count visibility** — the report shows each cell's resolved
-  ``n_states`` with an ``md`` marker for a mid-stream degenerate downgrade.
-  Display only; the count itself is not asserted.
+* **State-count visibility** — the report shows each cell's declared
+  ``n_states`` with an ``md`` marker for a mid-stream degenerate downgrade
+  to two states.  Display only; the count itself is not asserted.
 
 The floors are non-regression baselines re-measured on current master (kappa
 -0.0901, worst median delta -1.275 on fshmm — re-measured after model
@@ -106,7 +106,7 @@ REQUIRED_SECTIONS = (
     "## G. Profit-factor grid",
     "## H. Cross-engine agreement",
     "## K. Position changes (activity)",
-    "## L. Resolved state count",
+    "## L. State count per cell",
     "Fleiss' kappa",
 )
 
@@ -417,7 +417,7 @@ def _write_report(panel, buy_and_hold):
         ]
         out(_row(engine, changes + [int(statistics.median(changes))], "{:9d}"))
 
-    out("\n## L. Resolved state count per cell (md = mid-stream degenerate downgrade)\n")
+    out("\n## L. State count per cell (md = mid-stream degenerate downgrade to 2)\n")
     out(header + "\n")
     for engine in ENGINES:
         cell_str = ""

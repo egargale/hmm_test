@@ -79,7 +79,10 @@ def _empty_result(sizing_mode: str = "binary") -> dict:
 
 
 def _metrics_reliability(n_trades: int) -> tuple[bool, str | None]:
-    """Whether trade-derived metrics rest on enough round trips."""
+    """Whether trade-derived metrics rest on enough round trips.
+
+    Returns ``(reliable, caveat)``; the caveat is ``None`` when reliable.
+    """
     if n_trades >= _RELIABLE_TRADES:
         return True, None
     return False, (
@@ -93,6 +96,8 @@ def _count_position_changes(positions: np.ndarray, min_train: int) -> int:
     """Bars where the traded position differs from the previous bar.
 
     The position before ``min_train`` is flat, so the first entry counts.
+    Signal sizing recomputes a continuous size every bar, so it counts nearly
+    every bar; the statistical panel uses binary positions.
     """
     window = positions[min_train:]
     if len(window) == 0:
